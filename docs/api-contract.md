@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.1 (rev. editorial 2026-12-22: §3.1 sem nota de rascunho) · **API version:** `v1` · **Data:** 2026-12-22
+> **Versão do contrato:** 1.2 (rev. 2026-12-24: §12 Vida Digital — pesquisa com Tavily, triagem com Gemini, achados e marcações) · **API version:** `v1` · **Data:** 2026-12-24
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), Livro Web público (browser), painel de administração.
@@ -64,6 +64,9 @@ Este documento é normativo para a integração do sync no cliente. O servidor *
 | 422 | `validation_error` | Campos presentes mas com valores não aceites (tamanho, formato) — `details.fields` lista os campos |
 | 429 | `rate_limited` | Limite de pedidos excedido; resposta inclui `Retry-After: <segundos>` |
 | 500 | `internal_error` | Erro inesperado do servidor (sem detalhes internos no corpo) |
+| 502 | `provider_error` | Nenhuma das pesquisas externas da Vida Digital respondeu |
+| 503 | `vida_unavailable` | Falta a chave da Tavily ou do Gemini no servidor — `details.missing` lista as que faltam |
+| 504 | `provider_timeout` | Os serviços de pesquisa excederam o tempo de espera |
 
 ---
 
@@ -487,6 +490,7 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /auth/refresh` | 30 / 15 min / IP |
 | `POST /license/verify` | 20 / 15 min / IP; 10 / 15 min / código de licença |
 | `POST /book/public/:id/unlock` | 5 / 5 min / IP + partilha |
+| `POST /vida/search` | 6 / 15 min / utilizador (cada pesquisa gasta 4 chamadas à Tavily e 1 ao Gemini) |
 | Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
 | Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
 
@@ -516,4 +520,90 @@ Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST`
 
 ---
 
-*Este contrato (versão 1.1) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+---
+
+## 12. Vida Digital — pesquisa do nome
+
+Módulo §2.11/T7 da especificação. O utilizador escreve o nome completo (e, se quiser, um contexto), o servidor procura o nome em quatro frentes, triagem com o Gemini separa homónimos e resume, e os achados ficam guardados para o utilizador marcar.
+
+**Fornecedores.** Pesquisa: [Tavily](https://tavily.com) (`TAVILY_API_KEY`). Triagem: Gemini (`GEMINI_API_KEY`, modelo em `GEMINI_MODEL`). **Sem as duas chaves a rota responde `503 vida_unavailable` com `details.missing`** — o servidor nunca inventa resultados. Se só a triagem falhar, a pesquisa é gravada com `status: "parcial"` e os resumos são apenas o trecho devolvido pela pesquisa.
+
+**Limites.** Até 60 achados por pesquisa (`VIDA_MAX_FINDINGS`), 6 pesquisas por 15 minutos por utilizador, 15 s de espera por chamada à Tavily e 25 s ao Gemini. Só se guardam endereços `http(s)` — `javascript:`, `data:` e afins são descartados. Nunca se guarda conteúdo de perfis privados: o que entra é o resultado público que o fornecedor devolveu.
+
+**Frentes.** `perfil` (domínios de redes sociais e currículos), `noticia` (`topic: news`), `publicacao` (artigos, entrevistas, livros, prémios) e `imagem` (fotografias com descrição). Resultados repetidos (mesmo endereço, ou mesmo título no mesmo domínio) são fundidos antes da triagem.
+
+### 12.1 `POST /api/v1/vida/search` (autenticado)
+
+```json
+{ "fullName": "Ana Silva", "context": "arquitecta, Luanda, nascida em 1970" }
+```
+
+- `fullName`: 2–120 caracteres (obrigatório). `context`: até 300 caracteres (opcional).
+
+`201`:
+
+```json
+{
+  "search": {
+    "id": "vs_…",
+    "fullName": "Ana Silva",
+    "context": "arquitecta, Luanda",
+    "status": "pronta",
+    "summary": "Duas frases sobre o conjunto dos resultados.",
+    "createdAt": "2026-12-24T21:50:00.000Z",
+    "counts": { "total": 24, "porMarcar": 24, "verdadeiro": 0, "especulacao": 0, "falso": 0 }
+  },
+  "findings": [
+    {
+      "id": "vf_…",
+      "searchId": "vs_…",
+      "tipo": "perfil",
+      "titulo": "Ana Silva — Arquitecta",
+      "url": "https://www.linkedin.com/in/anasilva",
+      "fonte": "LinkedIn",
+      "dominio": "linkedin.com",
+      "dataPublicacao": "2025-03-04T10:00:00.000Z",
+      "resumo": "Perfil profissional de Ana Silva no LinkedIn.",
+      "imagemUrl": "",
+      "veredicto": "",
+      "marcadoEm": ""
+    }
+  ],
+  "discarded": 3,
+  "failed": []
+}
+```
+
+- `status`: `pronta` (tudo correu), `parcial` (alguma frente ou a triagem falhou; `failed` diz quais: `perfis`, `noticias`, `publicacoes`, `imagens`, `triagem`) ou `vazio` (nenhum achado).
+- `discarded`: resultados que a triagem considerou serem de outra pessoa com o mesmo nome. Não são guardados.
+- `tipo`: `perfil` | `noticia` | `publicacao` | `imagem`. `veredicto`: `""` (por marcar) | `verdadeiro` | `especulacao` | `falso`.
+- Erros: `503 vida_unavailable` (faltam chaves), `502 provider_error` (nenhuma frente respondeu, nada é gravado), `504 provider_timeout`, `422 validation_error`, `429 rate_limited`.
+
+### 12.2 `GET /api/v1/vida/searches` (autenticado)
+
+`200`: `{ "searches": [ … ] }` — as 50 pesquisas mais recentes do utilizador, cada uma no formato de `search` acima (com `counts`).
+As contagens por veredicto vêm do servidor; o cliente pode recalculá-las a partir dos achados.
+
+### 12.3 `GET /api/v1/vida/searches/:id` (autenticado)
+
+`200`: `{ "search": { … }, "findings": [ … ] }`. `404 not_found` se a pesquisa não existir ou for de outro utilizador.
+
+### 12.4 `PATCH /api/v1/vida/findings/:id` (autenticado)
+
+```json
+{ "veredicto": "verdadeiro" }
+```
+
+- `veredicto`: `verdadeiro` | `especulacao` | `falso` | `""` (limpa a marcação). O servidor preenche `marcadoEm` (ou `""` ao limpar).
+
+`200`: `{ "finding": { … } }`. `404 not_found` se o achado não existir ou pertencer a outro utilizador. `422 validation_error` para outro valor.
+
+### 12.5 `DELETE /api/v1/vida/searches/:id` (autenticado)
+
+`204` sem corpo; os achados dessa pesquisa são apagados em cascata. `404 not_found` se não existir ou for de outro utilizador.
+
+### 12.6 Persistência
+
+Tabelas `vida_searches` (id, user_id, full_name, contexto, criada_em, estado, resumo) e `vida_findings` (id, search_id, tipo, titulo, url, fonte, dominio, data_publicacao, resumo, imagem_url, veredicto, marcado_em), criadas no arranque (`applySchema`). A pesquisa guardada no servidor é texto simples (não passa pela cifra do sync): é conteúdo público da internet, não memória do livro. No cliente, os mesmos achados são guardados no IndexedDB (coleções `vidaSearches` e `vidaFindings`) e viajam no snapshot cifrado do §4.
+
+*Este contrato (versão 1.2) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
