@@ -94,6 +94,7 @@ export const ROUTES = Object.freeze([
   { id: 'pergunta', label: 'Perguntas', group: 'livro' },
   { id: 'mapa', label: 'Mapa emocional', group: 'livro' },
   { id: 'livro', label: 'O Livro', group: 'livro' },
+  { id: 'biblioteca', label: 'Biblioteca', group: 'livro' },
   { id: 'busca', label: 'Busca', group: 'livro' },
   { id: 'pessoas', label: 'Pessoas', group: 'arquivo' },
   { id: 'bens', label: 'Bens materiais', group: 'arquivo' },

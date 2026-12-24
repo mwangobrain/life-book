@@ -1107,3 +1107,86 @@ dialog > div:not(.actions) {
 .sources > li.source {
   gap: var(--s2);
 }
+
+/* Biblioteca — livros escritos com IA */
+.biblioteca .lead {
+  max-width: 62ch;
+  color: var(--ink-muted);
+}
+.categorias {
+  display: grid;
+  gap: var(--s3);
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  padding: 0;
+  margin: var(--s3) 0;
+  list-style: none;
+}
+.categorias > li.categoria {
+  display: grid;
+  gap: var(--s1);
+  align-content: start;
+  padding: var(--s3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.categoria h3 {
+  margin: 0;
+}
+.categoria p {
+  margin: 0;
+  color: var(--ink-muted);
+}
+.categoria .estrutura {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--ink-muted);
+  font-size: var(--small);
+}
+.categoria .btn {
+  justify-self: start;
+  margin-top: var(--s1);
+}
+.badge[data-estado='aprovado'],
+.badge[data-estado='a_pendente'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.badge[data-estado='em_edicao'],
+.badge[data-estado='gerado'] {
+  border-color: var(--gold-deep);
+  background: var(--sand-soft);
+  color: var(--ink);
+}
+.badge[data-estado='revisto'],
+.badge[data-estado='privado'],
+.badge[data-estado='ficcao'] {
+  border-color: var(--border);
+  color: var(--ink-muted);
+}
+.capitulo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: baseline;
+  justify-content: space-between;
+}
+.capitulo-linha h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.capitulo-linha .actions {
+  margin: 0;
+}
+.editor-capitulo {
+  display: grid;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+}
+.editor-capitulo textarea {
+  width: 100%;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.6;
+}

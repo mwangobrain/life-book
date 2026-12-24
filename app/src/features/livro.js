@@ -176,6 +176,13 @@ export function render(ctx) {
     h(
       'section.no-print',
       {},
+      h(
+        'p',
+        {},
+        'Para um livro escrito a partir das tuas memórias, pessoas, bens e Vida Digital, ',
+        linkButton('abre a Biblioteca', 'biblioteca'),
+        '.',
+      ),
       h('h2', {}, 'Guia de publicação'),
       h(
         'dl.guide',

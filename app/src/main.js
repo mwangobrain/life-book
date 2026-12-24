@@ -16,6 +16,7 @@ import { render as linhaDoTempo } from './features/linha-do-tempo.js';
 import { render as pergunta } from './features/pergunta.js';
 import { render as mapa } from './features/mapa.js';
 import { render as livro } from './features/livro.js';
+import { render as biblioteca } from './features/biblioteca.js';
 import { render as busca } from './features/busca.js';
 import { render as ethicalWill } from './features/ethical-will.js';
 import { render as colaboracao } from './features/colaboracao.js';
@@ -33,6 +34,7 @@ const views = {
   pergunta,
   mapa,
   livro,
+  biblioteca,
   busca,
   'ethical-will': ethicalWill,
   colaboracao,

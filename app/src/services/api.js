@@ -153,5 +153,26 @@ export function createApi({
       authed(`/vida/sources/${encodeURIComponent(id)}/reject`, { method: 'POST', body: {} }),
     vidaDeleteSource: (id) =>
       authed(`/vida/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    // Livros (§14): o índice e cada capítulo são uma escrita completa do Gemini.
+    booksCategories: async () => (await open('/books/categories')).categories,
+    books: async () => (await authed('/books')).books,
+    bookOne: (id) => authed(`/books/${encodeURIComponent(id)}`),
+    createBook: (body) => authed('/books', { method: 'POST', body }),
+    booksOutline: (id, body = {}) =>
+      authed(`/books/${encodeURIComponent(id)}/outline`, {
+        method: 'POST',
+        body,
+        timeoutMs: 120000,
+      }),
+    booksGenerateChapter: (id, numero, body = {}) =>
+      authed(`/books/${encodeURIComponent(id)}/chapters/${numero}/generate`, {
+        method: 'POST',
+        body,
+        timeoutMs: 120000,
+      }),
+    updateBook: (id, body) => authed(`/books/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+    updateBookChapter: (id, numero, body) =>
+      authed(`/books/${encodeURIComponent(id)}/chapters/${numero}`, { method: 'PATCH', body }),
+    deleteBook: (id) => authed(`/books/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 }
