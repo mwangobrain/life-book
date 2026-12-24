@@ -36,9 +36,9 @@ export function normalizeServerUrl(input) {
   return (url.origin + url.pathname).replace(/\/+$/, '').replace(/\/api\/v1$/, '');
 }
 
-async function send(fetchFn, url, { method = 'GET', body, token } = {}) {
+async function send(fetchFn, url, { method = 'GET', body, token, timeoutMs = TIMEOUT_MS } = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchFn(url, {
       method,
@@ -133,7 +133,8 @@ export function createApi({
     createShare: async (body) => (await authed('/book/shares', { method: 'POST', body })).share,
     listShares: async () => (await authed('/book/shares')).shares,
     revokeShare: (id) => authed(`/book/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    vidaSearch: (body) => authed('/vida/search', { method: 'POST', body }),
+    // Quatro pesquisas externas e uma triagem: pode chegar perto de um minuto.
+    vidaSearch: (body) => authed('/vida/search', { method: 'POST', body, timeoutMs: 60000 }),
     vidaSearches: async () => (await authed('/vida/searches')).searches,
     vidaSearchOne: (id) => authed(`/vida/searches/${encodeURIComponent(id)}`),
     vidaSetVerdict: (id, veredicto) =>
