@@ -94,6 +94,7 @@ function providerFailure(error) {
         `${error.message} Copia o texto da página e cola-o à mão.`,
       );
     }
+    if (error.kind === 'invalid') return errors.providerError(error.message);
     if (error.kind === 'missing_key') return errors.vidaUnavailable([error.message]);
   }
   return errors.providerError();
@@ -188,6 +189,10 @@ export function createSourcesService({ config, providers = {} }) {
     try {
       texto = await readDocument({ buffer, mime, nome });
     } catch (error) {
+      // Formato não suportado ou documento ilegível é culpa da fonte, não do serviço.
+      if (error instanceof ProviderError && error.kind === 'invalid') {
+        throw errors.sourceExtractionFailed(error.message);
+      }
       throw providerFailure(error);
     }
     const limited = limitText(normalizeText(texto));
