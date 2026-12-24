@@ -108,6 +108,40 @@ export function applySchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_vida_sources_user ON vida_sources(user_id, criada_em);
 
+    CREATE TABLE IF NOT EXISTS books (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      categoria TEXT NOT NULL,
+      titulo TEXT NOT NULL,
+      publico TEXT NOT NULL DEFAULT '',
+      paginas INTEGER NOT NULL DEFAULT 40,
+      fontes_json TEXT NOT NULL DEFAULT '[]',
+      estado TEXT NOT NULL DEFAULT 'rascunho' CHECK (estado IN ('rascunho', 'em_edicao', 'aprovado')),
+      privado INTEGER NOT NULL DEFAULT 0,
+      ficcao INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL,
+      aprovado_em TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_books_user ON books(user_id, criado_em);
+
+    -- Nos livros privados (diário, cartas) o servidor guarda só a cifra: titulo, resumo e
+    -- texto ficam vazios e o conteúdo vive na coluna cifrado (§14.4).
+    CREATE TABLE IF NOT EXISTS book_chapters (
+      book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      numero INTEGER NOT NULL,
+      titulo TEXT NOT NULL DEFAULT '',
+      resumo TEXT NOT NULL DEFAULT '',
+      texto TEXT NOT NULL DEFAULT '',
+      cifrado TEXT NOT NULL DEFAULT '',
+      palavras INTEGER NOT NULL DEFAULT 0,
+      estado TEXT NOT NULL DEFAULT 'vazio' CHECK (estado IN ('vazio', 'gerado', 'revisto', 'aprovado')),
+      ficcao INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL,
+      PRIMARY KEY (book_id, numero)
+    );
+
     CREATE TABLE IF NOT EXISTS book_shares (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
