@@ -33,7 +33,12 @@ export async function createBackup(snapshot, blobs, password = '', now = new Dat
       data: toBase64(new Uint8Array(b.bytes)),
     });
   }
-  const data = Object.fromEntries(COLLECTIONS.map((c) => [c, snapshot[c]]));
+  // Os tombstones viajam dentro de `data`: a soma de controlo cobre-os, por isso
+  // se ficassem de fora a cópia nunca verificava (falhava ao restaurar).
+  const data = {
+    ...Object.fromEntries(COLLECTIONS.map((c) => [c, snapshot[c]])),
+    tombstones: snapshot.tombstones || [],
+  };
   const body = {
     data,
     blobs: files,

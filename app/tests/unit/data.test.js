@@ -95,6 +95,14 @@ describe('migração da v1', () => {
 describe('cópia de segurança', () => {
   const { snapshot } = convertV1(V1, V1_NOTES);
   const blobs = [{ id: 'a_1', type: 'audio/webm', bytes: new Uint8Array([1, 2, 3, 250]).buffer }];
+  it('guarda e restaura tombstones (registos apagados)', async () => {
+    const withTombstone = {
+      ...snapshot,
+      tombstones: [{ id: 'mem-1', deletedAt: '2026-01-02T03:04:05.000Z' }],
+    };
+    const back = await readBackup(await createBackup(withTombstone, []));
+    expect(back.snapshot.tombstones).toEqual(withTombstone.tombstones);
+  });
   it('ida e volta sem perdas', async () => {
     const back = await readBackup(await createBackup(snapshot, blobs));
     expect(canonicalSnapshot(back.snapshot)).toBe(canonicalSnapshot(snapshot));
