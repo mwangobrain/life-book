@@ -88,6 +88,26 @@ export function applySchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_vida_findings_search ON vida_findings(search_id);
 
+    CREATE TABLE IF NOT EXISTS vida_sources (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tipo TEXT NOT NULL CHECK (tipo IN ('perfil', 'artigo', 'documento', 'texto')),
+      titulo TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL DEFAULT '',
+      nome TEXT NOT NULL DEFAULT '',
+      mime TEXT NOT NULL DEFAULT '',
+      texto TEXT NOT NULL DEFAULT '',
+      caracteres INTEGER NOT NULL DEFAULT 0,
+      estado TEXT NOT NULL DEFAULT 'proposta' CHECK (estado IN ('proposta', 'aprovada', 'rejeitada')),
+      etapa TEXT NOT NULL DEFAULT 'adulto',
+      narrativa TEXT NOT NULL DEFAULT '',
+      factos_json TEXT NOT NULL DEFAULT '{}',
+      criada_em TEXT NOT NULL,
+      atualizada_em TEXT NOT NULL,
+      aprovada_em TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_vida_sources_user ON vida_sources(user_id, criada_em);
+
     CREATE TABLE IF NOT EXISTS book_shares (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

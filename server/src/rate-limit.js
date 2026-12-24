@@ -50,6 +50,8 @@ export const RATE_RULES = {
   bookUnlock: { limit: 5, windowMs: 5 * 60 * 1000, scope: 'ip+share' },
   // Cada pesquisa gasta quatro chamadas à Tavily e uma ao Gemini.
   vidaSearch: { limit: 6, windowMs: 15 * 60 * 1000, scope: 'user' },
+  // Cada fonte própria gasta uma extração e uma proposta: 10 por hora por utilizador.
+  vidaSources: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'user' },
   authed: { limit: 300, windowMs: 60 * 1000, scope: 'user' },
   authedIp: { limit: 600, windowMs: 60 * 1000, scope: 'ip' },
   publicRead: { limit: 120, windowMs: 60 * 1000, scope: 'ip' },

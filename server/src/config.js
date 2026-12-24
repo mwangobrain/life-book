@@ -60,6 +60,11 @@ export function loadConfig(env = process.env) {
     vidaTavilyTimeoutMs: intOr(env.VIDA_TAVILY_TIMEOUT_MS, 15000),
     vidaGeminiTimeoutMs: intOr(env.VIDA_GEMINI_TIMEOUT_MS, 25000),
     vidaMaxFindings: intOr(env.VIDA_MAX_FINDINGS, 60),
+    // Fontes próprias (§13): extração, proposta e limites.
+    vidaExtractTimeoutMs: intOr(env.VIDA_EXTRACT_TIMEOUT_MS, 20000),
+    vidaMaxSourceChars: intOr(env.VIDA_MAX_SOURCE_CHARS, 200000),
+    vidaMaxDocumentBytes: intOr(env.VIDA_MAX_DOCUMENT_BYTES, 10 * 1024 * 1024),
+    vidaGeminiSourceChars: intOr(env.VIDA_GEMINI_SOURCE_CHARS, 12000),
     appVersion: '2.0.0',
     apiVersion: 'v1',
   };

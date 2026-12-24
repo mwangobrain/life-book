@@ -51,6 +51,11 @@ export const errors = {
       'A pesquisa automática não está configurada no servidor.',
       { missing, message: 'Faltam as chaves da pesquisa (Tavily) ou da triagem (Gemini).' },
     ),
+  sourceExtractionFailed: (
+    message = 'Não consegui ler esta fonte. Podes copiar o texto e colá-lo à mão.',
+  ) => new ApiError(422, 'source_extraction_failed', message),
+  sourceLocked: (message = 'Esta fonte já foi aprovada ou rejeitada.') =>
+    new ApiError(409, 'source_locked', message),
   providerError: (message = 'Os serviços de pesquisa não responderam. Tenta de novo daqui a pouco.') =>
     new ApiError(502, 'provider_error', message),
   providerTimeout: (message = 'Os serviços de pesquisa demoraram demasiado tempo. Tenta de novo.') =>
