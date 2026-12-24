@@ -806,14 +806,15 @@ As 12 categorias são: `memorias-netos`, `vida-profissional`, `diario-privado`, 
   "titulo": "Para os meus netos",
   "publico": "Netos e bisnetos",
   "paginas": 60,
-  "fontes": ["memorias", "pessoas"]
+  "fontes": ["memorias", "pessoas"],
+  "etapas": ["infantil", "adolescente"]
 }
 ```
 
-- `categoria`: uma das 12. `titulo`: 1–120. `publico`: 1–120 (por omissão, o da categoria). `paginas`: inteiro 10–400 (por omissão 40). `fontes`: subconjunto de `memorias`, `pessoas`, `bens`, `vida` (por omissão, as da categoria).
+- `categoria`: uma das 12. `titulo`: 1–120. `publico`: 1–120 (por omissão, o da categoria). `paginas`: inteiro 10–400 (por omissão 40). `fontes`: subconjunto de `memorias`, `pessoas`, `bens`, `vida` (por omissão, as da categoria). `etapas`: até 5 etapas da vida para filtrar as memórias (por omissão, todas); o filtro é aplicado pelo cliente ao montar o material e fica gravado no livro.
 - Criar **não** gasta geração: só o índice e os capítulos chamam o Gemini.
 
-`201`: `{ "book": { … } }` com `estado: "rascunho"`, `privado`, `ficcao`, `fontes` e `capitulos: { total, escritos, palavras }`.
+`201`: `{ "book": { … } }` com `estado: "rascunho"`, `privado`, `ficcao`, `fontes`, `etapas` e `capitulos: { total, escritos, palavras }`.
 
 ### 14.3 `GET /api/v1/books` e `GET /api/v1/books/:id` (autenticado)
 
@@ -919,7 +920,7 @@ Livro privado:
 
 ### 14.8 Persistência, limites e cliente
 
-Tabelas `books` (id, user_id, categoria, titulo, publico, paginas, fontes_json, estado, privado, ficcao, criado_em, atualizado_em, aprovado_em) e `book_chapters` (book_id, numero, titulo, resumo, texto, cifrado, palavras, estado, ficcao, criado_em, atualizado_em), criadas no arranque (`applySchema`). Limites: 25 capítulos, 2500 palavras por capítulo, 50 livros por utilizador, 5 gerações por hora por utilizador (§8), 45 s de fornecedor (`BOOK_GEMINI_TIMEOUT_MS`).
+Tabelas `books` (id, user_id, categoria, titulo, publico, paginas, fontes_json, etapas_json, estado, privado, ficcao, criado_em, atualizado_em, aprovado_em) e `book_chapters` (book_id, numero, titulo, resumo, texto, cifrado, palavras, estado, ficcao, criado_em, atualizado_em), criadas no arranque (`applySchema`). Limites: 25 capítulos, 2500 palavras por capítulo, 50 livros por utilizador, 5 gerações por hora por utilizador (§8), 45 s de fornecedor (`BOOK_GEMINI_TIMEOUT_MS`).
 
 No cliente, o ecrã **Biblioteca** mostra as categorias em cartões e os livros do autor; o assistente de criação escolhe público, extensão e que fontes usar (memórias por etapa, pessoas, bens, Vida Digital); a vista de índice lista os capítulos; o editor por capítulo tem **Gerar**, **Regenerar** e **Guardar**; a exportação usa `print.css` para imprimir ou guardar em PDF e gera um ficheiro `.html` para guardar. Os livros privados são selados no dispositivo com a palavra-passe do envelope antes de saírem (o servidor só vê `cifrado`).
 

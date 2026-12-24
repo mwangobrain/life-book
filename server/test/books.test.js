@@ -94,6 +94,7 @@ test('Livros: criar, propor índice, escrever capítulo, editar e aprovar', asyn
     assert.equal(book.estado, 'rascunho');
     assert.equal(book.privado, false);
     assert.deepEqual(book.fontes, ['memorias', 'pessoas', 'bens', 'vida']);
+    assert.deepEqual(book.etapas, []);
     assert.deepEqual(book.capitulos, { total: 0, escritos: 0, palavras: 0 });
 
     // Índice: o Gemini propõe, o servidor grava os capítulos por ordem.

@@ -116,6 +116,7 @@ export function applySchema(db) {
       publico TEXT NOT NULL DEFAULT '',
       paginas INTEGER NOT NULL DEFAULT 40,
       fontes_json TEXT NOT NULL DEFAULT '[]',
+      etapas_json TEXT NOT NULL DEFAULT '[]',
       estado TEXT NOT NULL DEFAULT 'rascunho' CHECK (estado IN ('rascunho', 'em_edicao', 'aprovado')),
       privado INTEGER NOT NULL DEFAULT 0,
       ficcao INTEGER NOT NULL DEFAULT 0,

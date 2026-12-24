@@ -27,6 +27,15 @@ const parseFontes = (raw) => {
   }
 };
 
+const parseEtapas = (raw) => {
+  try {
+    const lista = JSON.parse(raw || '[]');
+    return Array.isArray(lista) ? lista.filter((e) => typeof e === 'string' && e.length <= 40) : [];
+  } catch {
+    return [];
+  }
+};
+
 function countsOf(chapters) {
   return {
     total: chapters.length,
@@ -45,6 +54,7 @@ export function publicBook(row, chapters) {
     publico: row.publico,
     paginas: row.paginas,
     fontes: parseFontes(row.fontes_json),
+    etapas: parseEtapas(row.etapas_json),
     estado: row.estado,
     privado: Boolean(row.privado),
     ficcao: Boolean(row.ficcao),
@@ -154,6 +164,19 @@ export async function createBook(ctx) {
     }
     fontes = [...new Set(body.fontes.filter((f) => FONTE_IDS.includes(f)))];
   }
+  // Etapas da vida que o autor quer nas memórias (vazio = todas). O filtro é aplicado
+  // pelo cliente quando monta o material; fica gravado para o livro não o perder.
+  let etapas = [];
+  if (body.etapas !== undefined) {
+    if (!Array.isArray(body.etapas) || body.etapas.length > 5) {
+      throw errors.validationError('Dados inválidos.', { etapas: 'Até 5 etapas.' });
+    }
+    etapas = [
+      ...new Set(
+        body.etapas.filter((e) => typeof e === 'string' && e.length > 0 && e.length <= 40),
+      ),
+    ];
+  }
 
   const id = randomId('bkv');
   const agora = nowIso();
@@ -167,9 +190,9 @@ export async function createBook(ctx) {
   ctx.db
     .prepare(
       `INSERT INTO books
-         (id, user_id, categoria, titulo, publico, paginas, fontes_json, estado, privado, ficcao,
-          criado_em, atualizado_em, aprovado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, '')`,
+         (id, user_id, categoria, titulo, publico, paginas, fontes_json, etapas_json, estado,
+          privado, ficcao, criado_em, atualizado_em, aprovado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, '')`,
     )
     .run(
       id,
@@ -179,6 +202,7 @@ export async function createBook(ctx) {
       String(publico).trim(),
       paginas,
       JSON.stringify(fontes),
+      JSON.stringify(etapas),
       categoria.privado ? 1 : 0,
       categoria.ficcao ? 1 : 0,
       agora,
@@ -304,6 +328,7 @@ export async function generateChapter(ctx) {
     numero,
     total: chapters.length,
     fontes: parseFontes(row.fontes_json),
+    etapas: parseEtapas(row.etapas_json),
     material,
     anterior:
       typeof pedido.anterior === 'string'
