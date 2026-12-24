@@ -1,0 +1,884 @@
+/**
+ * Biblioteca — livros escritos com IA (contrato §14).
+ *
+ * O autor escolhe uma das 12 categorias, o público, a extensão e as fontes do acervo;
+ * o servidor escreve o índice e cada capítulo. Nada fica publicado sem revisão:
+ * rascunho → editor → aprovado. Nos livros privados o texto é selado no dispositivo
+ * com a palavra-passe do envelope: o servidor só vê a cifra.
+ */
+import { h, paragraphs } from '../ui/dom.js';
+import { linkButton, pageHead } from '../ui/components.js';
+import { button, choices, field, form } from '../ui/forms.js';
+import { confirmAction, dialog, toast } from '../ui/feedback.js';
+import { sealText, openText } from '../core/crypto.js';
+import { MIN_ENVELOPE_PASSWORD } from '../core/seals.js';
+import { ApiError, NetworkError } from '../services/api.js';
+import { formatDateTime } from '../core/dates.js';
+import {
+  ESTADOS_CAPITULO,
+  ESTADOS_LIVRO,
+  ETAPAS,
+  MAX_PALAVRAS,
+  aadDoCapitulo,
+  capitulosParaPaginas,
+  contarPalavras,
+  dentroDoLimite,
+  livroEmHtml,
+  materialDoAcervo,
+  nomeDeFicheiro,
+} from '../core/biblioteca.js';
+
+const isOnline = () => navigator.onLine !== false;
+
+const PAGINAS = [20, 40, 60, 100, 150, 200, 300];
+
+/** Mensagem para o leitor a partir do erro da API. */
+function explicar(error) {
+  if (error instanceof ApiError) {
+    if (error.code === 'books_unavailable') {
+      const missing = (error.details && error.details.missing) || [];
+      return `O servidor ainda não tem a chave da escrita${
+        missing.length ? ` (${missing.join(' e ')})` : ''
+      }. Pede a quem gere o servidor para a configurar.`;
+    }
+    if (error.code === 'book_locked') {
+      return error.message || 'Este livro já está fechado e não se altera.';
+    }
+    if (error.code === 'book_no_outline') return 'Propõe primeiro o índice do livro.';
+    if (error.code === 'book_incomplete') {
+      const numeros = (error.details && error.details.capitulos) || [];
+      return `Ainda há capítulos por escrever${numeros.length ? `: ${numeros.join(', ')}` : ''}.`;
+    }
+    if (error.code === 'provider_timeout')
+      return 'A escrita demorou demasiado tempo. Tenta outra vez.';
+    if (error.code === 'provider_error') {
+      return 'O serviço de escrita não respondeu como esperado. Tenta outra vez daqui a pouco.';
+    }
+    if (error.status === 429) {
+      return 'Já geraste 5 vezes nesta hora. Espera um pouco antes de gerar mais.';
+    }
+    if (error.status === 422 && error.details && error.details.fields) {
+      return Object.values(error.details.fields).join(' ');
+    }
+  }
+  if (error instanceof NetworkError) {
+    return 'Não consegui falar com o servidor. A escrita precisa de ligação; tenta outra vez quando voltares a estar online.';
+  }
+  return error.message || 'Não foi possível concluir.';
+}
+
+/** Erro já explicado, para o botão mostrar o aviso certo. */
+const falha = (error) => {
+  throw new Error(explicar(error));
+};
+
+/** Cópia em ficheiro, sem tocar no servidor. */
+function descarregar(nome, conteudo) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: 'text/html;charset=utf-8' }));
+  const a = h('a', { href: url, download: nome });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function render(ctx) {
+  const api = () => ctx.sync.api();
+  let estado = 'carregando'; // carregando | sem-conta | offline | erro | pronto
+  let erro = '';
+  let categorias = [];
+  let livros = [];
+  let tela = { nome: 'biblioteca' };
+  let livro = null;
+  let capitulos = [];
+  let aberto = null; // { numero, titulo, resumo, texto } desbloqueado nesta sessão
+  let ocupado = '';
+  // Títulos do índice de um livro privado: só existem nesta sessão (o servidor não os guarda).
+  let indicePrivado = [];
+
+  const perfil = () => ctx.repo.profile() || {};
+
+  /** Pede a palavra-passe do envelope. Sem resposta, devolve null. */
+  const pedirPalavraPasse = ({ titulo, nova }) =>
+    dialog(titulo, (close) => [
+      ctx.onLeave(() => close(null)),
+      form(
+        async (values) => {
+          const frase = String(values.password || '');
+          if (nova) {
+            if (frase.length < MIN_ENVELOPE_PASSWORD) {
+              throw new Error(
+                `A palavra-passe precisa de pelo menos ${MIN_ENVELOPE_PASSWORD} caracteres.`,
+              );
+            }
+            if (frase !== values.password2) throw new Error('As palavras-passe não são iguais.');
+          }
+          close(frase);
+        },
+        {
+          submit: nova ? 'Selar com esta palavra-passe' : 'Abrir',
+          secondary: [h('button.btn', { type: 'button', onclick: () => close(null) }, 'Cancelar')],
+          autocomplete: 'off',
+        },
+        field('Palavra-passe do envelope', {
+          name: 'password',
+          type: 'password',
+          required: true,
+          autocomplete: nova ? 'new-password' : 'off',
+          autofocus: true,
+        }),
+        nova &&
+          field('Repete a palavra-passe', {
+            name: 'password2',
+            type: 'password',
+            required: true,
+            autocomplete: 'new-password',
+          }),
+      ),
+      h(
+        'p.hint',
+        {},
+        'A palavra-passe não fica guardada em lado nenhum. Sem ela, o capítulo não volta a abrir.',
+      ),
+    ]);
+
+  async function carregar() {
+    const remote = api();
+    if (!remote) {
+      estado = 'sem-conta';
+      return pintar();
+    }
+    if (!isOnline()) {
+      estado = 'offline';
+      return pintar();
+    }
+    estado = 'carregando';
+    pintar();
+    try {
+      const [listaCategorias, lista] = await Promise.all([
+        remote.booksCategories(),
+        remote.books(),
+      ]);
+      categorias = listaCategorias;
+      livros = lista;
+      estado = 'pronto';
+    } catch (error) {
+      estado = 'erro';
+      erro = explicar(error);
+    }
+    pintar();
+  }
+
+  async function abrirLivro(id) {
+    const dados = await api().bookOne(id);
+    livro = dados.book;
+    capitulos = dados.chapters;
+    aberto = null;
+    tela = { nome: 'livro' };
+    pintar();
+  }
+
+  async function apagar(book) {
+    const ok = await confirmAction(
+      'Apagar este livro?',
+      'O livro e os capítulos escritos são apagados. Não há como desfazer.',
+      'Apagar',
+    );
+    if (!ok) return;
+    try {
+      await api().deleteBook(book.id);
+      livros = livros.filter((l) => l.id !== book.id);
+      if (tela.nome === 'livro' && livro && livro.id === book.id) tela = { nome: 'biblioteca' };
+      toast('Livro apagado.');
+      pintar();
+    } catch (error) {
+      falha(error);
+    }
+  }
+
+  async function refazerIndice() {
+    try {
+      ocupado = 'A escrever um novo índice… pode levar até um minuto.';
+      pintar();
+      const material = materialDoAcervo(ctx.repo, {
+        fontes: livro.fontes,
+        etapas: livro.etapas,
+      });
+      const dados = await api().booksOutline(livro.id, { material });
+      livro = dados.book;
+      capitulos = dados.chapters;
+      toast('Índice pronto.');
+    } catch (error) {
+      toast(explicar(error), 'error');
+    }
+    ocupado = '';
+    pintar();
+  }
+
+  async function aprovarLivro() {
+    try {
+      const dados = await api().updateBook(livro.id, { estado: 'aprovado' });
+      livro = dados.book;
+      toast('Livro aprovado. Já pode ser impresso e guardado.');
+      pintar();
+    } catch (error) {
+      falha(error);
+    }
+  }
+
+  async function gerarCapitulo(numero) {
+    const capitulo = capitulos.find((c) => c.numero === numero);
+    const anterior = aberto && aberto.numero === numero - 1 ? aberto.texto : '';
+    try {
+      ocupado = `A escrever o capítulo ${numero}… pode levar até um minuto.`;
+      pintar();
+      const material = materialDoAcervo(ctx.repo, {
+        fontes: livro.fontes,
+        etapas: livro.etapas,
+      });
+      const dados = await api().booksGenerateChapter(livro.id, numero, {
+        material,
+        anterior: String(anterior || '').slice(-600),
+        titulo: capitulo && !capitulo.titulo ? tituloEmMemoria(numero) : undefined,
+        resumo: capitulo && !capitulo.resumo ? resumoEmMemoria(numero) : undefined,
+      });
+      livro = dados.book;
+      capitulos = capitulos.map((c) => (c.numero === numero ? { ...c, ...dados.chapter } : c));
+      aberto = {
+        numero,
+        titulo: dados.chapter.titulo || tituloEmMemoria(numero),
+        resumo: dados.chapter.resumo || resumoEmMemoria(numero),
+        texto: dados.chapter.texto,
+      };
+      tela = { nome: 'capitulo', numero };
+      toast(
+        livro.privado
+          ? 'Capítulo escrito. Sela-o para o guardar: o servidor não fica com o texto.'
+          : 'Capítulo escrito. Revê, corrige e guarda.',
+      );
+    } catch (error) {
+      toast(explicar(error), 'error');
+    }
+    ocupado = '';
+    pintar();
+  }
+
+  const tituloEmMemoria = (numero) => {
+    const achado = indicePrivado.find((c) => c.numero === numero);
+    return achado ? achado.titulo : aberto && aberto.numero === numero ? aberto.titulo : '';
+  };
+  const resumoEmMemoria = (numero) => {
+    const achado = indicePrivado.find((c) => c.numero === numero);
+    return achado ? achado.resumo : '';
+  };
+
+  async function abrirCapitulo(numero) {
+    const capitulo = capitulos.find((c) => c.numero === numero);
+    if (aberto && aberto.numero === numero) {
+      tela = { nome: 'capitulo', numero };
+      return pintar();
+    }
+    if (livro.privado && capitulo && capitulo.cifrado) {
+      const frase = await pedirPalavraPasse({ titulo: `Abrir o capítulo ${numero}`, nova: false });
+      if (!frase) return;
+      try {
+        const texto = await openText(capitulo.cifrado, frase, aadDoCapitulo(livro.id, numero));
+        const conteudo = JSON.parse(texto);
+        aberto = {
+          numero,
+          titulo: conteudo.titulo || '',
+          resumo: conteudo.resumo || '',
+          texto: conteudo.texto || '',
+        };
+      } catch (error) {
+        toast(
+          error.name === 'WrongPasswordError'
+            ? 'A palavra-passe não abre este capítulo, ou o capítulo foi alterado.'
+            : 'Não consegui abrir este capítulo.',
+          'error',
+        );
+        return;
+      }
+    }
+    tela = { nome: 'capitulo', numero };
+    pintar();
+  }
+
+  async function guardarCapitulo(numero, texto) {
+    const corpo = String(texto || '').trim();
+    if (!corpo) throw new Error('Escreve ou gera o texto antes de guardar.');
+    if (!dentroDoLimite(corpo)) {
+      throw new Error(
+        `O capítulo tem ${contarPalavras(corpo)} palavras; o limite é ${MAX_PALAVRAS} por capítulo.`,
+      );
+    }
+    const palavras = contarPalavras(corpo);
+    if (livro.privado) {
+      const titulo = aberto ? aberto.titulo : tituloEmMemoria(numero);
+      const resumo = aberto ? aberto.resumo : resumoEmMemoria(numero);
+      const frase = await pedirPalavraPasse({ titulo: `Selar o capítulo ${numero}`, nova: true });
+      if (!frase) return false;
+      const envelope = await sealText(
+        JSON.stringify({ titulo, resumo, texto: corpo }),
+        frase,
+        aadDoCapitulo(livro.id, numero),
+      );
+      const dados = await api().updateBookChapter(livro.id, numero, {
+        cifrado: envelope,
+        palavras,
+        estado: 'revisto',
+      });
+      livro = dados.book;
+      capitulos = capitulos.map((c) => (c.numero === numero ? { ...c, ...dados.chapter } : c));
+      aberto = { numero, titulo, resumo, texto: corpo };
+      toast('Capítulo selado e guardado. O servidor só tem a cifra.');
+    } else {
+      const dados = await api().updateBookChapter(livro.id, numero, {
+        texto: corpo,
+        estado: 'revisto',
+      });
+      livro = dados.book;
+      capitulos = capitulos.map((c) => (c.numero === numero ? { ...c, ...dados.chapter } : c));
+      aberto = { numero, titulo: dados.chapter.titulo, resumo: dados.chapter.resumo, texto: corpo };
+      toast('Capítulo guardado. A tua versão é a final.');
+    }
+    return true;
+  }
+
+  async function aprovarCapitulo(numero) {
+    try {
+      const dados = await api().updateBookChapter(livro.id, numero, { estado: 'aprovado' });
+      livro = dados.book;
+      capitulos = capitulos.map((c) => (c.numero === numero ? { ...c, ...dados.chapter } : c));
+      toast('Capítulo aprovado.');
+      pintar();
+    } catch (error) {
+      falha(error);
+    }
+  }
+
+  /** Todos os capítulos com texto, para imprimir e guardar. */
+  async function capitulosLegiveis() {
+    const lista = listaDeCapitulos();
+    if (!livro.privado) return lista;
+    const frase = await pedirPalavraPasse({ titulo: 'Abrir o livro para exportar', nova: false });
+    if (!frase) return null;
+    const saida = [];
+    for (const capitulo of lista) {
+      let titulo = tituloEmMemoria(capitulo.numero);
+      let texto = aberto && aberto.numero === capitulo.numero ? aberto.texto : '';
+      if (capitulo.cifrado) {
+        try {
+          const conteudo = JSON.parse(
+            await openText(capitulo.cifrado, frase, aadDoCapitulo(livro.id, capitulo.numero)),
+          );
+          titulo = conteudo.titulo || titulo;
+          texto = conteudo.texto || texto;
+        } catch {
+          throw new Error('A palavra-passe não abre um dos capítulos selados.');
+        }
+      }
+      saida.push({ numero: capitulo.numero, titulo, texto, ficcao: capitulo.ficcao });
+    }
+    return saida;
+  }
+
+  const listaDeCapitulos = () =>
+    capitulos.map((c) => ({
+      numero: c.numero,
+      titulo: c.titulo || tituloEmMemoria(c.numero),
+      texto: aberto && aberto.numero === c.numero ? aberto.texto : c.texto,
+      ficcao: c.ficcao,
+    }));
+
+  async function guardarFicheiro() {
+    try {
+      const lista = await capitulosLegiveis();
+      if (!lista) return;
+      const html = livroEmHtml({ livro, capitulos: lista, autor: perfil().fullName });
+      descarregar(nomeDeFicheiro(livro.titulo), html);
+      toast('Ficheiro do livro guardado.');
+    } catch (error) {
+      toast(explicar(error), 'error');
+    }
+  }
+
+  // ————— Peças de ecrã —————
+
+  function cartaoCategoria(categoria) {
+    return h(
+      'li.categoria',
+      {},
+      h('h3', {}, categoria.nome),
+      h('p', {}, categoria.descricao),
+      h(
+        'p.meta',
+        {},
+        h('span', {}, `Para ${categoria.publico}`),
+        categoria.privado && h('span.badge', { 'data-estado': 'privado' }, 'Privado'),
+        categoria.ficcao && h('span.badge', { 'data-estado': 'ficcao' }, 'Ficção'),
+      ),
+      h(
+        'ol.estrutura',
+        {},
+        categoria.estrutura.map((parte) =>
+          h('li', {}, h('strong', {}, parte.titulo), ` — ${parte.proposito}`),
+        ),
+      ),
+      button(
+        'Criar este livro',
+        () => {
+          tela = { nome: 'assistente', categoria };
+          pintar();
+        },
+        { kind: 'primary' },
+      ),
+    );
+  }
+
+  function linhaLivro(book) {
+    return h(
+      'li.livro-guardado',
+      {},
+      h(
+        'div',
+        {},
+        h('h3', {}, book.titulo),
+        h(
+          'p.meta',
+          {},
+          h('span', {}, book.categoriaNome),
+          h(
+            'span.badge',
+            { 'data-estado': book.estado },
+            ESTADOS_LIVRO[book.estado] || book.estado,
+          ),
+          book.privado && h('span', {}, 'privado'),
+          h(
+            'span',
+            {},
+            `${book.capitulos.escritos} de ${book.capitulos.total} capítulos · ${book.capitulos.palavras} palavras`,
+          ),
+          book.criadoEm && h('span', {}, formatDateTime(book.criadoEm)),
+        ),
+      ),
+      h(
+        'div.actions',
+        {},
+        button(
+          'Abrir',
+          async () => {
+            try {
+              await abrirLivro(book.id);
+            } catch (error) {
+              falha(error);
+            }
+          },
+          { kind: 'quiet' },
+        ),
+        button('Apagar', () => apagar(book), { kind: 'danger' }),
+      ),
+    );
+  }
+
+  function blocoBiblioteca() {
+    return [
+      pageHead(
+        'Biblioteca',
+        'Doze formas de contar a tua vida a partir do que já está no sistema: memórias, pessoas, bens e Vida Digital.',
+      ),
+      estado === 'sem-conta' && [
+        h(
+          'p',
+          {},
+          'A escrita de livros acontece no servidor, com a chave do Gemini. Liga a tua conta em “Os meus dados” para usar a Biblioteca.',
+        ),
+        linkButton('Ligar a conta em Os meus dados', 'dados', {}, 'primary'),
+      ],
+      estado === 'offline' &&
+        h(
+          'div.warning',
+          {},
+          h(
+            'p',
+            {},
+            'Estás offline. Os livros são escritos no servidor: volta a ter ligação para os ver ou criar.',
+          ),
+        ),
+      estado === 'erro' &&
+        h(
+          'div.warning',
+          {},
+          h('p', {}, erro),
+          button('Tentar outra vez', carregar, { kind: 'quiet' }),
+        ),
+      estado === 'carregando' && h('p.meta', { role: 'status' }, 'A ler a biblioteca…'),
+      estado === 'pronto' && [
+        livros.length > 0 && [
+          h('h2', {}, 'Os meus livros'),
+          h('ul.records.livros', {}, livros.map(linhaLivro)),
+        ],
+        h('h2', {}, 'Categorias'),
+        h('ul.categorias', {}, categorias.map(cartaoCategoria)),
+      ],
+    ];
+  }
+
+  function blocoAssistente(categoria) {
+    const tituloSugerido = `${categoria.nome} — ${perfil().fullName || ''}`.trim();
+    const formulario = form(
+      async (values) => {
+        const fontes = values.fontes || [];
+        const etapas = values.etapas || [];
+        if (!fontes.length) throw new Error('Escolhe pelo menos uma fonte.');
+        try {
+          ocupado = 'A criar o livro e a escrever o índice… pode levar até um minuto.';
+          pintar();
+          const criado = await api().createBook({
+            categoria: categoria.id,
+            titulo: String(values.titulo || '').trim(),
+            publico: String(values.publico || '').trim(),
+            paginas: Number(values.paginas),
+            fontes,
+            etapas,
+          });
+          const material = materialDoAcervo(ctx.repo, { fontes, etapas });
+          const dados = await api().booksOutline(criado.book.id, { material });
+          livro = dados.book;
+          capitulos = dados.chapters;
+          indicePrivado = livro.privado
+            ? dados.chapters.map((c) => ({ numero: c.numero, titulo: c.titulo, resumo: c.resumo }))
+            : [];
+          aberto = null;
+          tela = { nome: 'livro' };
+          toast('Índice pronto. Escreve os capítulos um a um.');
+        } catch (error) {
+          throw new Error(explicar(error));
+        } finally {
+          ocupado = '';
+          pintar();
+        }
+      },
+      { class: 'sheet', submit: 'Criar e escrever o índice', multi: ['fontes', 'etapas'] },
+      field('Título do livro', {
+        name: 'titulo',
+        value: tituloSugerido,
+        required: true,
+        maxlength: 120,
+      }),
+      field('Público', {
+        name: 'publico',
+        value: categoria.publico,
+        required: true,
+        maxlength: 120,
+      }),
+      field('Extensão', {
+        as: 'select',
+        name: 'paginas',
+        options: PAGINAS.map((p) => [
+          String(p),
+          `${p} páginas — cerca de ${capitulosParaPaginas(p)} capítulos`,
+        ]),
+        value: '40',
+        hint: 'O número de capítulos vem daqui; o máximo é 25.',
+      }),
+      choices('Que fontes usar', {
+        name: 'fontes',
+        type: 'checkbox',
+        options: categoria.fontes.map((f) => [f.id, f.nome]),
+        selected: categoria.fontes.map((f) => f.id),
+      }),
+      choices('Memórias de que etapas', {
+        name: 'etapas',
+        type: 'checkbox',
+        options: ETAPAS.map((e) => [e.id, e.name]),
+        selected: [],
+      }),
+      h(
+        'p.hint',
+        {},
+        'Sem etapas escolhidas entram todas as memórias. O material vai ao servidor só para escrever: não fica lá guardado.',
+      ),
+    );
+    return [
+      pageHead(categoria.nome, categoria.descricao),
+      h(
+        'p.meta',
+        {},
+        h('span', {}, `Público sugerido: ${categoria.publico}`),
+        categoria.privado && h('span', {}, 'livro privado: o texto fica selado no dispositivo'),
+        categoria.ficcao && h('span', {}, 'ficção assumida: os contos são marcados como invenção'),
+      ),
+      formulario,
+      button(
+        'Voltar',
+        () => {
+          tela = { nome: 'biblioteca' };
+          pintar();
+        },
+        { kind: 'quiet' },
+      ),
+    ];
+  }
+
+  const nomeDoCapitulo = (capitulo) =>
+    capitulo.titulo || tituloEmMemoria(capitulo.numero) || `Capítulo ${capitulo.numero}`;
+
+  function linhaCapitulo(capitulo) {
+    const temTexto = Boolean(capitulo.temTexto || (aberto && aberto.numero === capitulo.numero));
+    return h(
+      'li.capitulo-linha',
+      {},
+      h(
+        'div',
+        {},
+        h('h3', {}, `${capitulo.numero}. ${nomeDoCapitulo(capitulo)}`),
+        capitulo.resumo && h('p.meta', {}, capitulo.resumo),
+        h(
+          'p.meta',
+          {},
+          h(
+            'span.badge',
+            { 'data-estado': capitulo.estado },
+            ESTADOS_CAPITULO[capitulo.estado] || capitulo.estado,
+          ),
+          capitulo.palavras
+            ? h('span', {}, `${capitulo.palavras} palavras`)
+            : h('span', {}, 'por escrever'),
+          livro.privado && capitulo.cifrado && h('span', {}, 'selado'),
+        ),
+      ),
+      h(
+        'div.actions',
+        {},
+        button(temTexto ? 'Abrir' : 'Escrever', () => abrirCapitulo(capitulo.numero), {
+          kind: 'quiet',
+        }),
+        !livro.privado && temTexto && capitulo.estado !== 'aprovado'
+          ? button('Aprovar', () => aprovarCapitulo(capitulo.numero), { kind: 'quiet' })
+          : null,
+      ),
+    );
+  }
+
+  function blocoLivro() {
+    const folha = h(
+      'article.book',
+      {},
+      h(
+        'header.cover',
+        {},
+        h('p', {}, 'O Livro Vivo de'),
+        h('h1', {}, livro.titulo),
+        h('p', {}, livro.categoriaNome),
+        h('p', {}, livro.publico),
+      ),
+      livro.ficcao &&
+        h(
+          'p.meta',
+          {},
+          'Este livro é ficção inspirada em factos reais: personagens e diálogos são inventados.',
+        ),
+      capitulos
+        .filter((c) => c.texto && String(c.texto).trim())
+        .map((c) =>
+          h(
+            'section.chapter',
+            {},
+            h(
+              'header',
+              {},
+              h('p.numeral', { 'aria-hidden': 'true' }, String(c.numero)),
+              h('h2', {}, nomeDoCapitulo(c)),
+            ),
+            paragraphs(c.texto),
+          ),
+        ),
+    );
+    const escritos = capitulos.filter((c) => c.temTexto).length;
+    return [
+      pageHead(livro.titulo, `${livro.categoriaNome} · ${livro.publico}`),
+      h(
+        'div.no-print',
+        {},
+        h(
+          'p.meta',
+          {},
+          h(
+            'span.badge',
+            { 'data-estado': livro.estado },
+            ESTADOS_LIVRO[livro.estado] || livro.estado,
+          ),
+          h('span', {}, `${escritos} de ${capitulos.length} capítulos escritos`),
+          livro.privado && h('span', {}, 'livro privado: o texto fica selado no dispositivo'),
+          livro.aprovadoEm && h('span', {}, `aprovado a ${formatDateTime(livro.aprovadoEm)}`),
+        ),
+        ocupado && h('p.meta', { role: 'status' }, ocupado),
+        capitulos.length
+          ? h('ol.records.capitulos', {}, capitulos.map(linhaCapitulo))
+          : h(
+              'div.empty',
+              {},
+              h('p', {}, 'Este livro ainda não tem índice. Propõe um a partir do acervo.'),
+              button('Escrever o índice', refazerIndice, { kind: 'primary' }),
+            ),
+        h(
+          'div.actions',
+          {},
+          livro.estado !== 'aprovado' &&
+            capitulos.length > 0 &&
+            escritos === capitulos.length &&
+            button('Aprovar o livro', aprovarLivro, { kind: 'primary' }),
+          livro.estado !== 'aprovado' &&
+            !escritos &&
+            button('Refazer índice', refazerIndice, { kind: 'quiet' }),
+          button('Imprimir ou guardar em PDF', () => window.print(), { kind: 'quiet' }),
+          button('Guardar em ficheiro', guardarFicheiro, { kind: 'quiet' }),
+          button('Apagar livro', () => apagar(livro), { kind: 'danger' }),
+        ),
+        livro.privado &&
+          h(
+            'p.hint',
+            {},
+            'Num livro privado os capítulos selados não entram na impressão nem no ficheiro até os abrires com a palavra-passe.',
+          ),
+        button(
+          'Voltar à biblioteca',
+          () => {
+            tela = { nome: 'biblioteca' };
+            pintar();
+            carregar();
+          },
+          { kind: 'quiet' },
+        ),
+      ),
+      folha,
+    ];
+  }
+
+  function blocoCapitulo(numero) {
+    const capitulo = capitulos.find((c) => c.numero === numero) || { numero, estado: 'vazio' };
+    const destaVez = aberto && aberto.numero === numero ? aberto : null;
+    const texto = destaVez ? destaVez.texto : livro.privado ? '' : capitulo.texto || '';
+    const conta = h('p.meta', { role: 'status' });
+    const campo = h('textarea', {
+      name: 'texto',
+      rows: 18,
+      value: texto,
+      'aria-label': 'Texto do capítulo',
+      oninput: () => {
+        const total = contarPalavras(campo.value);
+        conta.textContent = `${total} palavras${total > MAX_PALAVRAS ? ` — acima do limite de ${MAX_PALAVRAS}` : ''}`;
+      },
+    });
+    conta.textContent = `${contarPalavras(texto)} palavras`;
+    const selado = livro.privado && capitulo.temTexto && !destaVez;
+
+    return [
+      pageHead(`Capítulo ${numero}`, nomeDoCapitulo(capitulo)),
+      h(
+        'p.meta',
+        {},
+        h(
+          'span.badge',
+          { 'data-estado': capitulo.estado },
+          ESTADOS_CAPITULO[capitulo.estado] || capitulo.estado,
+        ),
+        capitulo.palavras ? h('span', {}, `${capitulo.palavras} palavras`) : null,
+        capitulo.truncado && h('span', {}, 'cortado no limite de 2500 palavras'),
+      ),
+      h(
+        'div.editor-capítulo',
+        {},
+        capitulo.resumo && h('p.hint', {}, capitulo.resumo),
+        selado
+          ? h(
+              'div.warning',
+              {},
+              h(
+                'p',
+                {},
+                'Este capítulo está selado. Abre-o com a palavra-passe para o ler ou corrigir.',
+              ),
+            )
+          : campo,
+        conta,
+        h(
+          'div.actions',
+          {},
+          !selado &&
+            !destaVez &&
+            capitulo.estado === 'vazio' &&
+            button('Gerar', () => gerarCapitulo(numero), { kind: 'primary' }),
+          !selado &&
+            capitulo.estado !== 'vazio' &&
+            button('Regenerar', () => gerarCapitulo(numero), { kind: 'quiet' }),
+          livro.privado &&
+            selado &&
+            button('Abrir com a palavra-passe', () => abrirCapitulo(numero)),
+          !selado &&
+            button(
+              livro.privado ? 'Selar e guardar' : 'Guardar',
+              async () => {
+                try {
+                  await guardarCapitulo(numero, campo.value);
+                  pintar();
+                } catch (error) {
+                  toast(explicar(error), 'error');
+                }
+              },
+              { kind: 'primary' },
+            ),
+          !livro.privado &&
+            !selado &&
+            button('Aprovar capítulo', () => aprovarCapitulo(numero), { kind: 'quiet' }),
+        ),
+      ),
+      h(
+        'p.hint',
+        {},
+        livro.privado
+          ? 'Ao selar, o capítulo sai do dispositivo cifrado: o servidor guarda a cifra e a contagem de palavras, nunca o texto.'
+          : 'O que escreveres ou gerares fica no servidor. A tua edição é sempre a final.',
+      ),
+      button(
+        'Voltar ao índice',
+        () => {
+          tela = { nome: 'livro' };
+          pintar();
+        },
+        { kind: 'quiet' },
+      ),
+    ];
+  }
+
+  function conteudo() {
+    if (estado === 'sem-conta' && tela.nome === 'biblioteca') return blocoBiblioteca();
+    if (tela.nome === 'assistente') return blocoAssistente(tela.categoria);
+    if (tela.nome === 'livro' && livro) return blocoLivro();
+    if (tela.nome === 'capitulo' && livro) return blocoCapitulo(tela.numero);
+    return blocoBiblioteca();
+  }
+
+  const corpo = h('div');
+  function pintar() {
+    corpo.replaceChildren(...[conteudo()].flat(Infinity).filter(Boolean));
+  }
+
+  carregar();
+
+  return h(
+    'section.biblioteca',
+    {},
+    corpo,
+    h(
+      'aside.honesty',
+      {},
+      h(
+        'p',
+        {},
+        'Os factos vêm só do que está no sistema. O que for inventado leva a marca [ficção], e os livros da categoria de ficção dizem-no na capa. Nenhum livro é publicado sem a tua revisão: rascunho, edição e aprovação são passos teus.',
+      ),
+    ),
+  );
+}
