@@ -1,0 +1,54 @@
+// Limite de pedidos em memória — janela deslizante simples (reinicia com o servidor).
+// Limites definidos em docs/api-contract.md §8.
+export class SlidingWindowLimiter {
+  constructor() {
+    this.buckets = new Map();
+  }
+
+  /** @returns {{allowed: boolean, remaining: number, resetSec: number, retryAfterSec: number}} */
+  check(key, limit, windowMs) {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    let stamps = this.buckets.get(key);
+    if (!stamps) {
+      stamps = [];
+      this.buckets.set(key, stamps);
+    }
+    // remover expirados
+    while (stamps.length && stamps[0] <= cutoff) stamps.shift();
+    if (stamps.length >= limit) {
+      const oldest = stamps[0];
+      const resetMs = oldest + windowMs - now;
+      return {
+        allowed: false,
+        remaining: 0,
+        resetSec: Math.max(1, Math.ceil(resetMs / 1000)),
+        retryAfterSec: Math.max(1, Math.ceil(resetMs / 1000)),
+      };
+    }
+    stamps.push(now);
+    const resetSec = Math.max(1, Math.ceil((stamps[0] + windowMs - now) / 1000));
+    return { allowed: true, remaining: limit - stamps.length, resetSec, retryAfterSec: 0 };
+  }
+
+  sweep() {
+    const now = Date.now();
+    for (const [key, stamps] of this.buckets) {
+      while (stamps.length && stamps[0] <= now - 24 * 60 * 60 * 1000) stamps.shift();
+      if (stamps.length === 0) this.buckets.delete(key);
+    }
+  }
+}
+
+export const RATE_RULES = {
+  register: { limit: 5, windowMs: 15 * 60 * 1000, scope: 'ip' },
+  login: { limit: 10, windowMs: 15 * 60 * 1000, scope: 'ip' },
+  loginEmail: { limit: 5, windowMs: 15 * 60 * 1000, scope: 'email' },
+  refresh: { limit: 30, windowMs: 15 * 60 * 1000, scope: 'ip' },
+  licenseVerify: { limit: 20, windowMs: 15 * 60 * 1000, scope: 'ip' },
+  licenseVerifyCode: { limit: 10, windowMs: 15 * 60 * 1000, scope: 'license' },
+  bookUnlock: { limit: 5, windowMs: 5 * 60 * 1000, scope: 'ip+share' },
+  authed: { limit: 300, windowMs: 60 * 1000, scope: 'user' },
+  authedIp: { limit: 600, windowMs: 60 * 1000, scope: 'ip' },
+  publicRead: { limit: 120, windowMs: 60 * 1000, scope: 'ip' },
+};

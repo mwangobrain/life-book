@@ -1,0 +1,69 @@
+/* Impressão: só o Livro. As outras páginas imprimem o seu conteúdo sem controlos. */
+@media print {
+  @page {
+    size: A4;
+    margin: 20mm 18mm;
+  }
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 11pt;
+  }
+  .sidebar,
+  .skip,
+  #toasts,
+  .no-print,
+  .btn,
+  .contents,
+  dialog {
+    display: none !important;
+  }
+  .layout,
+  main,
+  .page,
+  .page > div,
+  .page > div > div {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .book {
+    padding: 0;
+    box-shadow: none;
+    font-size: 11pt;
+    line-height: 1.6;
+  }
+  .cover {
+    height: 235mm;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    text-align: center;
+    justify-items: center;
+  }
+  .chapter {
+    break-before: page;
+    padding-top: 0;
+  }
+  .chapter h2,
+  .chapter h3,
+  .entry-title,
+  .entry-question {
+    break-after: avoid;
+  }
+  .entry {
+    break-inside: avoid;
+  }
+  .entry p {
+    max-width: none;
+    orphans: 3;
+    widows: 3;
+  }
+  .photo {
+    break-inside: avoid;
+  }
+  .photo img {
+    max-height: 110mm;
+  }
+}

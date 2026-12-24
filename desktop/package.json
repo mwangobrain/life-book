@@ -1,0 +1,16 @@
+{
+  "name": "livro-vivo-desktop",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Wrapper Tauri v2 e scripts de empacotamento do O Livro Vivo v2.",
+  "scripts": {
+    "prepare": "node scripts/prepare-app.mjs",
+    "build:single-file": "node scripts/build-single-file.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0",
+    "esbuild": "^0.24.0"
+  }
+}

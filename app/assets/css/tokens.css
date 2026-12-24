@@ -1,0 +1,45 @@
+/* Tokens em duas camadas: a primeira são cores, a segunda são papéis.
+   O resto do CSS só usa papéis: mudar de tema é mudar este ficheiro. */
+:root {
+  --champagne: #f7e7ce;
+  --white: #ffffff;
+  --paper: #fdf8ee;
+  --espresso: #2b2118;
+  --umber: #5f4e3c;
+  --forest: #1e3a2e;
+  --forest-deep: #14281f;
+  --gold: #c19a4b;
+  --gold-deep: #8a6f2c;
+  --sand: #e5cfa8;
+  --sand-soft: #efdfca;
+  --brick: #8c2f1f;
+
+  --bg: var(--champagne);
+  --surface: var(--white);
+  --surface-2: var(--paper);
+  --ink: var(--espresso);
+  --ink-muted: var(--umber);
+  --primary: var(--forest);
+  --primary-strong: var(--forest-deep);
+  --on-primary: var(--white);
+  --accent: var(--gold);
+  --control-line: var(--gold-deep);
+  --border: var(--sand);
+  --border-soft: var(--sand-soft);
+  --danger: var(--brick);
+  --shadow: 0 1px 2px rgba(80, 55, 25, 0.1), 0 10px 30px rgba(80, 55, 25, 0.08);
+
+  --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text: 1.0625rem;
+  --small: 0.9375rem;
+  --h1: clamp(2rem, 1.5rem + 2.2vw, 3.25rem);
+  --h2: 1.5rem;
+  --h3: 1.1875rem;
+  --s1: 0.5rem;
+  --s2: 1rem;
+  --s3: 1.5rem;
+  --s4: 2.5rem;
+  --s5: 4rem;
+  --radius: 6px;
+}

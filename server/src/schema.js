@@ -1,0 +1,81 @@
+// Esquema SQL idempotente — executado em cada arranque/migração.
+// Princípio: a BD só guarda ciphertext do sync e metadados; nunca conteúdo em claro de sync.
+export function applySchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      display_name TEXT,
+      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS refresh_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      family_id TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      revoked_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_refresh_user ON refresh_tokens(user_id);
+    CREATE INDEX IF NOT EXISTS idx_refresh_family ON refresh_tokens(family_id);
+
+    CREATE TABLE IF NOT EXISTS sync_snapshots (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL,
+      updated_at TEXT NOT NULL,
+      alg TEXT NOT NULL,
+      kdf_algorithm TEXT NOT NULL,
+      kdf_iterations INTEGER NOT NULL,
+      kdf_salt TEXT NOT NULL,
+      iv TEXT NOT NULL,
+      ciphertext TEXT NOT NULL,
+      device_id TEXT,
+      size INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS licenses (
+      id TEXT PRIMARY KEY,
+      key_prefix TEXT NOT NULL,
+      plan TEXT NOT NULL CHECK (plan IN ('lifetime', 'annual', 'trial')),
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+      max_devices INTEGER NOT NULL DEFAULT 2,
+      expires_at TEXT,
+      customer_name TEXT,
+      customer_email TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS license_activations (
+      id TEXT PRIMARY KEY,
+      license_id TEXT NOT NULL REFERENCES licenses(id) ON DELETE CASCADE,
+      device_id TEXT NOT NULL,
+      device_name TEXT,
+      activated_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      UNIQUE (license_id, device_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_activations_license ON license_activations(license_id);
+
+    CREATE TABLE IF NOT EXISTS book_shares (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      title TEXT NOT NULL,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      max_unlocks INTEGER,
+      unlock_count INTEGER NOT NULL DEFAULT 0,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL,
+      sections_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_shares_user ON book_shares(user_id);
+  `);
+  return db;
+}

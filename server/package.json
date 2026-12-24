@@ -1,0 +1,21 @@
+{
+  "name": "livro-vivo-server",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Servidor do O Livro Vivo v2 \u2014 auth, sync cifrado E2E, licen\u00e7as e Livro Web p\u00fablico (Node 20 + SQLite, sem ORM).",
+  "type": "module",
+  "engines": {
+    "node": ">=20 <25"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "migrate": "node src/migrate.js",
+    "test": "node --test --test-concurrency=1 'test/*.test.js'",
+    "admin:create": "node scripts/create-admin.js"
+  },
+  "dependencies": {
+    "argon2": "^0.45.3",
+    "better-sqlite3": "^12.4.1"
+  }
+}

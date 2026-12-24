@@ -1,0 +1,68 @@
+// Configuração central do servidor — tudo por variáveis de ambiente (ver .env.example).
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT_DIR = path.resolve(__dirname, '..');
+
+function intOr(value, fallback) {
+  const n = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function boolOr(value, fallback) {
+  if (value === undefined || value === null || value === '') return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
+}
+
+function listOr(value, fallback) {
+  if (!value) return fallback;
+  return String(value).split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+export function loadConfig(env = process.env) {
+  const nodeEnv = env.NODE_ENV || 'development';
+  const defaultCors = [
+    'http://localhost:8099',
+    'http://127.0.0.1:8099',
+    'https://tauri.localhost',
+    'http://tauri.localhost',
+    'tauri://localhost',
+  ];
+  const dataDir = path.resolve(ROOT_DIR, env.DATA_DIR || 'data');
+  const dbPath = path.resolve(ROOT_DIR, env.DB_PATH || path.join(dataDir, 'livro-vivo.sqlite'));
+
+  return {
+    nodeEnv,
+    port: intOr(env.PORT, 8787),
+    host: env.HOST || '0.0.0.0',
+    dataDir,
+    dbPath,
+    jwtSecret: env.JWT_SECRET || '',
+    accessTokenTtlSec: intOr(env.ACCESS_TOKEN_TTL, 900),
+    refreshTokenTtlDays: intOr(env.REFRESH_TOKEN_TTL_DAYS, 30),
+    bookTokenTtlSec: intOr(env.BOOK_TOKEN_TTL, 1800),
+    maxBodyBytes: intOr(env.MAX_BODY_BYTES, 10 * 1024 * 1024),
+    maxCiphertextBytes: intOr(env.MAX_CIPHERTEXT_BYTES, 8 * 1024 * 1024),
+    corsOrigins: listOr(env.CORS_ORIGINS, defaultCors),
+    trustProxy: boolOr(env.TRUST_PROXY, false),
+    rateLimitDisabled: boolOr(env.RATE_LIMIT_DISABLED, false),
+    adminEmail: env.ADMIN_EMAIL || '',
+    adminPassword: env.ADMIN_PASSWORD || '',
+    licensePrivateKey: env.LICENSE_PRIVATE_KEY || '',
+    licensePrivateKeyPath:
+      env.LICENSE_PRIVATE_KEY_PATH || path.join(dataDir, 'keys', 'license-ed25519-private.pem'),
+    licenseKeyId: env.LICENSE_KEY_ID || 'lv2-lic-2026-01',
+    appVersion: '2.0.0',
+    apiVersion: 'v1',
+  };
+}
+
+export function assertConfig(config) {
+  if (!config.jwtSecret || config.jwtSecret.length < 32) {
+    throw new Error(
+      'JWT_SECRET em falta ou demasiado curto (mínimo 32 caracteres). Defina-o em .env ou no ambiente.',
+    );
+  }
+  return config;
+}

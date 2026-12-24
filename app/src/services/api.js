@@ -1,0 +1,137 @@
+/** Cliente HTTP do contrato `docs/api-contract.md` (v1). Sem estado próprio. */
+
+const TIMEOUT_MS = 20000;
+
+/** O servidor respondeu com um erro do contrato. */
+export class ApiError extends Error {
+  constructor(status, code, message, details = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/** Sem rede, servidor em baixo ou resposta que não é da API. */
+export class NetworkError extends Error {
+  constructor() {
+    super('Não foi possível falar com o servidor. Os dados continuam guardados neste dispositivo.');
+    this.name = 'NetworkError';
+  }
+}
+
+/** Normaliza o endereço. Só HTTPS, exceto num servidor no próprio computador. */
+export function normalizeServerUrl(input) {
+  let url;
+  try {
+    url = new URL(String(input).trim());
+  } catch {
+    throw new Error('O endereço do servidor não é válido. Exemplo: https://livro.exemplo.ao');
+  }
+  const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
+    throw new Error('O endereço tem de começar por https://');
+  }
+  return (url.origin + url.pathname).replace(/\/+$/, '').replace(/\/api\/v1$/, '');
+}
+
+async function send(fetchFn, url, { method = 'GET', body, token } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetchFn(url, {
+      method,
+      signal: controller.signal,
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: {
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (response.status === 204) return null;
+    const data = await response.json();
+    if (response.ok) return data;
+    const error = data.error || {};
+    throw new ApiError(
+      response.status,
+      error.code || 'unknown',
+      error.message || 'O servidor recusou o pedido.',
+      error.details,
+    );
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new NetworkError();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Executa em exclusivo entre janelas, quando o browser o permite. */
+export const exclusive = (name, fn) =>
+  typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(name, fn) : fn();
+
+/**
+ * @param {object} options
+ * @param {string} options.baseUrl
+ * @param {() => Promise<{accessToken: string, refreshToken: string}|null>} [options.getTokens]
+ * @param {(tokens: object|null) => Promise<void>} [options.setTokens]
+ * @param {typeof fetch} [options.fetchFn]
+ */
+export function createApi({
+  baseUrl,
+  getTokens = async () => null,
+  setTokens = async () => {},
+  fetchFn = (...args) => fetch(...args),
+}) {
+  const url = (path) => `${baseUrl}/api/v1${path}`;
+  const open = (path, options) => send(fetchFn, url(path), options);
+
+  /**
+   * O refresh token só serve uma vez e reutilizá-lo revoga a sessão toda. Por isso a
+   * renovação é exclusiva e começa por ver se outra janela já renovou.
+   */
+  const renew = (usedToken) =>
+    exclusive('livroVivo:token', async () => {
+      const current = await getTokens();
+      if (!current) throw new ApiError(401, 'unauthorized', 'A sessão no servidor terminou.');
+      if (current.accessToken !== usedToken) return current;
+      try {
+        const body = { refreshToken: current.refreshToken };
+        const next = await open('/auth/refresh', { method: 'POST', body });
+        await setTokens(next);
+        return next;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) await setTokens(null);
+        throw error;
+      }
+    });
+
+  const authed = async (path, options = {}) => {
+    const tokens = await getTokens();
+    if (!tokens) throw new ApiError(401, 'unauthorized', 'A sessão no servidor terminou.');
+    try {
+      return await open(path, { ...options, token: tokens.accessToken });
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      const renewed = await renew(tokens.accessToken);
+      return open(path, { ...options, token: renewed.accessToken });
+    }
+  };
+
+  return {
+    register: (body) => open('/auth/register', { method: 'POST', body }),
+    login: (body) => open('/auth/login', { method: 'POST', body }),
+    logout: (refreshToken) => authed('/auth/logout', { method: 'POST', body: { refreshToken } }),
+    syncMeta: async () => (await authed('/sync/meta')).meta,
+    getSnapshot: async () => (await authed('/sync/snapshot')).snapshot,
+    putSnapshot: (body) => authed('/sync/snapshot', { method: 'PUT', body }),
+    licenceKey: async () => (await open('/license/public-key')).publicKey,
+    verifyLicence: (body) => open('/license/verify', { method: 'POST', body }),
+    createShare: async (body) => (await authed('/book/shares', { method: 'POST', body })).share,
+    listShares: async () => (await authed('/book/shares')).shares,
+    revokeShare: (id) => authed(`/book/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  };
+}

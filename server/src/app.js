@@ -1,0 +1,259 @@
+// Router e pipeline HTTP do servidor (sem framework). Mantém o contrato §1.
+import crypto from 'node:crypto';
+import { ApiError, errors } from './errors.js';
+import {
+  applyCors,
+  clientIp,
+  readJsonBody,
+  securityHeaders,
+  sendError,
+  sendHtml,
+  sendJson,
+  sendNoContent,
+} from './http.js';
+import { SlidingWindowLimiter, RATE_RULES } from './rate-limit.js';
+import { nowIso } from './crypto.js';
+import * as authRoutes from './routes/auth.js';
+import * as syncRoutes from './routes/sync.js';
+import * as licenseRoutes from './routes/license.js';
+import * as adminRoutes from './routes/admin.js';
+import * as bookRoutes from './routes/book.js';
+import { applySchema } from './schema.js';
+
+function compilePath(pattern) {
+  const keys = [];
+  const escaped = pattern
+    .split('/')
+    .map((seg) => {
+      if (seg.startsWith(':')) {
+        keys.push(seg.slice(1));
+        return '([^/]+)';
+      }
+      return seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    })
+    .join('/');
+  return { regex: new RegExp(`^${escaped}$`), keys };
+}
+
+function health(ctx) {
+  return {
+    status: 200,
+    body: {
+      status: 'ok',
+      service: 'livro-vivo-server',
+      apiVersion: ctx.config.apiVersion,
+      appVersion: ctx.config.appVersion,
+      time: nowIso(),
+    },
+  };
+}
+
+export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter() }) {
+  applySchema(db);
+
+  const defs = [
+    ['GET', '/api/v1/health', health, { rate: 'publicRead' }],
+    ['POST', '/api/v1/auth/register', authRoutes.register, { rate: 'register' }],
+    ['POST', '/api/v1/auth/login', authRoutes.login, { rate: 'login' }],
+    ['POST', '/api/v1/auth/refresh', authRoutes.refresh, { rate: 'refresh' }],
+    ['POST', '/api/v1/auth/logout', authRoutes.logout, { auth: 'user' }],
+    ['GET', '/api/v1/auth/me', authRoutes.me, { auth: 'user' }],
+
+    ['GET', '/api/v1/sync/meta', syncRoutes.getMeta, { auth: 'user' }],
+    ['GET', '/api/v1/sync/snapshot', syncRoutes.getSnapshot, { auth: 'user' }],
+    ['PUT', '/api/v1/sync/snapshot', syncRoutes.putSnapshot, { auth: 'user' }],
+    ['DELETE', '/api/v1/sync/snapshot', syncRoutes.deleteSnapshot, { auth: 'user' }],
+
+    ['GET', '/api/v1/license/public-key', licenseRoutes.getPublicKey, { rate: 'publicRead' }],
+    ['POST', '/api/v1/license/verify', licenseRoutes.verifyLicense, { rate: 'licenseVerify' }],
+
+    ['GET', '/api/v1/admin/licenses', adminRoutes.listLicenses, { auth: 'admin' }],
+    ['POST', '/api/v1/admin/licenses', adminRoutes.createLicenses, { auth: 'admin' }],
+    ['GET', '/api/v1/admin/licenses/:id', adminRoutes.getLicense, { auth: 'admin' }],
+    ['PATCH', '/api/v1/admin/licenses/:id', adminRoutes.patchLicense, { auth: 'admin' }],
+    ['DELETE', '/api/v1/admin/licenses/:id', adminRoutes.revokeLicense, { auth: 'admin' }],
+    ['DELETE', '/api/v1/admin/licenses/:id/activations/:deviceId', adminRoutes.deleteActivation, { auth: 'admin' }],
+    ['POST', '/api/v1/admin/licenses/:id/reissue-code', adminRoutes.reissueCode, { auth: 'admin' }],
+    ['GET', '/api/v1/admin/stats', adminRoutes.stats, { auth: 'admin' }],
+
+    ['GET', '/api/v1/book/shares', bookRoutes.listShares, { auth: 'user' }],
+    ['POST', '/api/v1/book/shares', bookRoutes.createShare, { auth: 'user' }],
+    ['PATCH', '/api/v1/book/shares/:id', bookRoutes.patchShare, { auth: 'user' }],
+    ['DELETE', '/api/v1/book/shares/:id', bookRoutes.revokeShare, { auth: 'user' }],
+    ['POST', '/api/v1/book/public/:shareId/unlock', bookRoutes.unlockShare, {}],
+    ['GET', '/api/v1/book/public/:shareId/content', bookRoutes.getPublicContent, { rate: 'publicRead' }],
+  ];
+
+  const routes = defs.map(([method, path, handler, opts]) => ({
+    method,
+    path,
+    handler,
+    opts: opts || {},
+    ...compilePath(path),
+  }));
+
+  const readerRegex = /^\/book\/(sh_[A-Za-z0-9_]+)$/;
+
+  function makeRateApplier(ctx) {
+    return function applyRate(name, extra = null) {
+      if (config.rateLimitDisabled) return;
+      const rule = RATE_RULES[name];
+      if (!rule) return;
+      let key;
+      if (rule.scope === 'email' || rule.scope === 'license') {
+        key = `${name}:${extra ?? ''}`;
+      } else if (rule.scope === 'ip+share') {
+        key = `${name}:${ctx.ip}|${extra ?? ''}`;
+      } else if (rule.scope === 'user') {
+        key = `${name}:${ctx.user ? ctx.user.id : ctx.ip}`;
+      } else {
+        key = `${name}:${ctx.ip}${extra ? `:${extra}` : ''}`;
+      }
+      const res = limiter.check(key, rule.limit, rule.windowMs);
+      ctx.rateHeaders = {
+        'X-RateLimit-Limit': String(rule.limit),
+        'X-RateLimit-Remaining': String(Math.max(0, res.remaining)),
+        'X-RateLimit-Reset': String(res.resetSec),
+      };
+      if (!res.allowed) {
+        throw errors.rateLimited(res.retryAfterSec);
+      }
+    };
+  }
+
+  function checkGlobalAuthRate(ctx) {
+    if (config.rateLimitDisabled || !ctx.user) return;
+    const byUser = limiter.check(`authed:${ctx.user.id}`, RATE_RULES.authed.limit, RATE_RULES.authed.windowMs);
+    if (!byUser.allowed) throw errors.rateLimited(byUser.retryAfterSec);
+    const byIp = limiter.check(`authedIp:${ctx.ip}`, RATE_RULES.authedIp.limit, RATE_RULES.authedIp.windowMs);
+    if (!byIp.allowed) throw errors.rateLimited(byIp.retryAfterSec);
+  }
+
+  async function handleRoute(req, res, pathname, query, requestId) {
+    // Página HTML do leitor (§7.7) fora de /api/v1.
+    const readerMatch = req.method === 'GET' ? readerRegex.exec(pathname) : null;
+    if (readerMatch) {
+      const ctx = {
+        req,
+        res,
+        config,
+        db,
+        keys,
+        limiter,
+        params: { shareId: readerMatch[1] },
+        query,
+        body: {},
+        ip: clientIp(req, config),
+        requestId,
+      };
+      ctx.applyRate = makeRateApplier(ctx);
+      if (!config.rateLimitDisabled) {
+        const r = limiter.check(`publicRead:${ctx.ip}`, RATE_RULES.publicRead.limit, RATE_RULES.publicRead.windowMs);
+        if (!r.allowed) throw errors.rateLimited(r.retryAfterSec);
+      }
+      const result = await bookRoutes.readerPage(ctx);
+      sendHtml(res, result.status, result.html, result.headers || {});
+      return;
+    }
+
+    if (!pathname.startsWith('/api/v1/')) {
+      throw errors.notFound();
+    }
+
+    const matches = routes.filter((r) => r.regex.test(pathname));
+    const route = matches.find((r) => r.method === req.method);
+    if (!route) {
+      if (matches.length > 0) throw errors.methodNotAllowed();
+      throw errors.notFound();
+    }
+
+    const match = route.regex.exec(pathname);
+    const params = {};
+    route.keys.forEach((key, i) => {
+      params[key] = decodeURIComponent(match[i + 1]);
+    });
+
+    const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readJsonBody(req, config) : {};
+
+    const ctx = {
+      req,
+      res,
+      config,
+      db,
+      keys,
+      limiter,
+      params,
+      query,
+      body,
+      ip: clientIp(req, config),
+      requestId,
+      user: null,
+      rateHeaders: {},
+    };
+    ctx.applyRate = makeRateApplier(ctx);
+
+    if (route.opts.auth === 'user' || route.opts.auth === 'admin') {
+      const user = authRoutes.getAuthUser(ctx);
+      if (!user) throw errors.unauthorized();
+      if (route.opts.auth === 'admin' && user.role !== 'admin') throw errors.forbidden();
+      ctx.user = user;
+      checkGlobalAuthRate(ctx);
+    }
+
+    if (route.opts.rate) {
+      ctx.applyRate(route.opts.rate);
+    }
+
+    const result = await route.handler(ctx);
+    const headers = {
+      ...(ctx.rateHeaders || {}),
+      ...(result.headers || {}),
+    };
+    if (result.html !== undefined) {
+      sendHtml(res, result.status ?? 200, result.html, headers);
+    } else if ((result.status ?? 200) === 204) {
+      sendNoContent(res, headers);
+    } else {
+      sendJson(res, result.status ?? 200, result.body ?? {}, headers);
+    }
+  }
+
+  async function handle(req, res) {
+    const requestIdIn = req.headers['x-request-id'];
+    const requestId =
+      typeof requestIdIn === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(requestIdIn)
+        ? requestIdIn
+        : crypto.randomUUID();
+
+    securityHeaders(res, config);
+    applyCors(req, res, config);
+    res.setHeader('X-API-Version', config.apiVersion);
+    res.setHeader('X-Request-Id', requestId);
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    try {
+      const url = new URL(req.url || '/', 'http://localhost');
+      let pathname = url.pathname;
+      if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
+      await handleRoute(req, res, pathname, url.searchParams, requestId);
+    } catch (err) {
+      if (!res.headersSent) {
+        if (!(err instanceof ApiError) && config.nodeEnv !== 'test') {
+          console.error('[erro interno]', err);
+        }
+        const safe = err instanceof ApiError ? err : errors.internal();
+        sendError(res, safe);
+      } else {
+        res.end();
+      }
+    }
+  }
+
+  // Remover respostas de erro internas: garante que erros inesperados nunca vazam stack.
+  return { handle, routes, limiter };
+}

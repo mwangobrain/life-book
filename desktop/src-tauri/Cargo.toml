@@ -1,0 +1,26 @@
+[package]
+name = "livro-vivo"
+version = "2.0.0"
+description = "O Livro Vivo v2 — aplicação desktop offline-first"
+authors = ["O Livro Vivo"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "livro_vivo_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

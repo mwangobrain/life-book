@@ -1,0 +1,196 @@
+# O Livro Vivo v2
+
+Pacote integral do O Livro Vivo v2: cliente local-first (offline por omissão), servidor opcional
+(Node + SQLite, sincronização cifrada ponta-a-ponta, licenças Ed25519, Livro Web público) e
+empacotamento desktop Tauri v2 para Windows, macOS e Linux.
+
+> **Ajustes de arquitetura aplicados (v1.1):**
+> - **Sem "abrir `index.html`"**: o modo portátil é o **executável Tauri** (zip sem instalação). O build
+>   IIFE de ficheiro único (`desktop/scripts/build-single-file.mjs`) existe só como fallback limitado
+>   (sem PWA, sem sync).
+> - **Sync versionado**: o servidor guarda o blob opaco **versionado** e devolve `409` em versão
+>   obsoleta; a fusão registo a registo e os **tombstones** vivem dentro do payload cifrado no cliente;
+>   a BD nunca tem conteúdo em claro.
+> - **Licença Ed25519**: código assinado (`LV2.<payload>.<assinatura>`), verificação **offline** com
+>   chave pública no cliente; **nunca tranca dados locais** (memórias, livro, envelopes e exportação
+>   funcionam sem licença e sem rede).
+> - **Contrato da API** continua a primeira entrega: [`docs/api-contract.md`](docs/api-contract.md) (v1.1).
+
+---
+
+## Conteúdo do pacote
+
+```
+livro-vivo-v2/
+  app/                      cliente web/desktop (14 rotas, 17 módulos) — entregue por Claude
+  server/                   servidor Node 20 + SQLite (auth, sync, licenças, Livro Web, testes)
+  desktop/                  wrapper Tauri v2, ícones, scripts de portátil, build IIFE
+  docs/api-contract.md      contrato da API v1.1 (normativo para o adapter do cliente)
+  docker-compose.yml        servidor em contentor (um comando)
+  .env.example              variáveis do docker-compose
+  scripts/package.mjs       empacotador: gera livro-vivo-v2.zip
+  README.md                 este ficheiro
+```
+
+---
+
+## 1. Para o utilizador final
+
+### Instalar no computador (Windows, macOS, Linux)
+
+1. Obtenha os instaladores gerados pelo CI (`livro-vivo-linux`, `livro-vivo-windows`, `livro-vivo-macos`)
+   ou compile-os: ver §2 "Desktop".
+2. Execute o instalador do seu sistema:
+   - **Windows**: `.msi` ou `.exe` (NSIS, instala para o utilizador; precisa de WebView2, normalmente já presente).
+   - **macOS**: `.dmg` (arraste para Aplicações). Sem certificado Apple, o Gatekeeper pede botão direito > Abrir.
+   - **Linux**: `.deb` ou `.AppImage`.
+3. Abra **O Livro Vivo**. Funciona **sem internet** desde a primeira utilização.
+
+### Versão portátil (sem instalação)
+
+Descompacte `Livro-Vivo-2.0.0-<os>-portable.zip` e execute `livro-vivo` / `livro-vivo.exe`.
+Inclui `LEIA-ME.txt` com requisitos e avisos (WebView2 no Windows, Gatekeeper no macOS).
+Os dados ficam na pasta de dados do utilizador — use **Exportar backup** para mudar de computador.
+
+### Usar no browser (PWA, quando disponível)
+
+Servindo `app/` por HTTP(S) (ex.: `npx serve app -l 8099`), o browser pode instalá-la como PWA.
+O service worker pré-cacheia só o shell (sem conteúdo do utilizador nem respostas da API).
+No Tauri o service worker **não é registado**.
+
+### Modo online (opcional) — sincronização, licença, Livro Web
+
+1. No servidor (ou num computador/VPS com Docker):
+   ```bash
+   cp .env.example .env       # defina JWT_SECRET e ADMIN_PASSWORD
+   docker compose up --build -d
+   curl http://127.0.0.1:8787/api/v1/health
+   ```
+2. Na app: **Configurações > Servidor** → endereço (ex.: `http://127.0.0.1:8787`) → criar conta/entrar →
+   definir a frase-passe de sincronização (separada da palavra-passe da conta).
+3. **Sem rede ou sem servidor, tudo o resto continua a funcionar.** O indicador mostra
+   "offline — N alterações por sincronizar" e sincroniza quando a rede voltar.
+
+### Licença (sem bloquear o que é seu)
+
+- O admin emite códigos em `/api/v1/admin/licenses` (ou painel) — códigos assinados Ed25519; o cliente
+  verifica a assinatura **offline** com a chave pública fixada no build e mostra `verified` / `revoked`.
+- Sem licença, com licença revogada ou sem rede: **memórias, livro, envelopes selados e exportação funcionam sempre.**
+
+---
+
+## 2. Para developers
+
+### Requisitos
+
+Node 20+ (testado em Node 22), npm; Rust estável só para compilar o Tauri; Docker opcional.
+
+### Cliente (`app/`)
+
+O cliente é construído pelo Claude e entregue em `app/` (HTML + ES modules + `sw.js` + `manifest.webmanifest`).
+Para o servir localmente:
+
+```bash
+npx serve app -l 8099     # http://127.0.0.1:8099
+```
+
+O cliente integra o modo online pelo [`docs/api-contract.md`](docs/api-contract.md):
+- `baseUrl` configurável + adapter que degrada silenciosamente sem rede;
+- fusão no cliente com registos `{ id, updatedAt, deleted? }` (UUID + `updatedAt`; tombstone vence se mais recente; §4.6);
+- chaves separadas por domínio (autenticação, dados/sync, envelope) — nunca a mesma chave;
+- deteção de Tauri para **não** registar service worker (`window.__TAURI_INTERNALS__`).
+
+No fingerprint do build (config do cliente), fixar a chave pública Ed25519 obtida uma vez em
+`GET /api/v1/license/public-key` (campo `jwk` ou `publicKey` raw 32 bytes em Base64). A chave privada
+fica só no servidor.
+
+### Servidor (`server/`)
+
+```bash
+cd server
+cp .env.example .env
+npm ci
+npm start          # http://127.0.0.1:8787/api/v1/health
+npm test           # 21 testes de integração (node:test)
+npm run admin:create -- --email admin@exemplo.ao --password 'password-forte-8+'
+```
+
+- Chave Ed25519 de licenças: se `LICENSE_PRIVATE_KEY_PATH` não existir fora de produção é gerada em
+  `server/data/keys/license-ed25519-private.pem` (faça backup; sem ela não se emitem licenças).
+- Detalhes, variáveis e limitações: [`server/README.md`](server/README.md).
+
+### Desktop (`desktop/`)
+
+```bash
+cd desktop
+npm install
+node scripts/prepare-app.mjs        # copia ../app → dist/ (embutido no binário Tauri)
+npm run tauri build                 # .msi/.exe, .dmg, .AppImage/.deb
+bash scripts/build-portable.sh      # zip portátil (PowerShell: build-portable.ps1)
+npm run build:single-file           # opcional: HTML único IIFE (limitações documentadas)
+```
+
+O CI em `.github/workflows/desktop-build.yml` gera os três SOs. Detalhes, matriz do testado/não testado e
+limitações: [`desktop/README.md`](desktop/README.md).
+
+### Integração final (zip único)
+
+Com `app/`, `server/`, `desktop/`, `docs/`, `README.md`, `docker-compose.yml` na raiz do pacote:
+
+```bash
+node scripts/package.mjs             # gera livro-vivo-v2.zip (valida e exclui node_modules/data/target)
+```
+
+Se `app/` ainda não estiver presente: `node scripts/package.mjs --partial` gera `livro-vivo-v2-sem-app.zip`
+apenas com servidor, desktop, contrato e documentação.
+
+---
+
+## 3. Segurança e privacidade (resumo)
+
+- **Local-first**: dados do utilizador só em IndexedDB no dispositivo; nada sai sem ação explícita.
+- **Sync E2E**: AES-256-GCM cifrado no cliente; o servidor guarda só blob opaco versionado (sem chave, sem
+  frase-passe, sem conteúdo em claro). Versões antigas → `409`; fusão por registos + tombstones no cliente.
+- **Envelope selado (Ethical Will)**: AES-GCM + PBKDF2 ≥ 310 000 iterações, fechado por omissão; chaves por
+  domínio (login, sync, envelope nunca derivam a mesma chave). Palavra-passe perdida é irrecuperável.
+- **Licença**: Ed25519 offline; nunca tranca o núcleo local.
+- **Livro Web**: publicação explícita do proprietário; servidor filtra o que é publicado; credenciais
+  temporárias em hash argon2id; expiração/revogação imediatas; marca de água e bloqueio de impressão
+  (dissuasão — não impede captura de ecrã); `noindex`, CSP restritiva.
+- **Zero pedidos externos no arranque**: sem CDN, sem fontes web (Georgia + fallback serif do sistema).
+- **XSS**: nunca `innerHTML` com dados do utilizador.
+
+---
+
+## 4. Limitações honestas
+
+- **Instaladores Windows/macOS/Linux**: os workflows e configurações estão prontos; **não foram compilados
+  nem testados em hardware real neste sandbox** (sem Rust/WebKit; só Linux headless). O CI gera os
+  artefactos; falta o smoke test P1-11 em cada SO.
+- **macOS**: `.dmg` sem assinatura Apple → Gatekeeper pede aprovação manual. Decisão do Miguel se quer certificado.
+- **Windows offline**: o instalador descarrega o WebView2 se faltar; para máquinas sem rede, usar o
+  WebView2 Evergreen Standalone Installer previamente.
+- **Portátil**: dados no perfil do utilizador, não portáveis sem export/import.
+- **IIFE ficheiro único**: sem PWA e sem sync (CORS em `file://`), IndexedDB instável em `file://`.
+- **Rate limiting em memória** (reinicia com o processo; multi-instância exigiria Redis).
+- **Pagamento automático**, API paga da Vida Digital (T7), UI multi-perfil (T3), contas de colaborador com
+  scope (fase 3), Android/APK, OCR/IA e PDF nativo ficam fora do v2.
+- **Envelope selado**: a palavra-passe perdida é irrecuperável (não há chave de recuperação); entregar por fora.
+- **Livro Web**: é dissuasão, não proteção contra captura de ecrã.
+- **`app/`** é entregue pelo Claude; quando o zip dele chegar, descompactar em `app/` e correr
+  `node scripts/package.mjs` para o pacote final `livro-vivo-v2.zip`.
+
+---
+
+## 5. Estrutura do contrato (referência rápida)
+
+| Área | Endpoints |
+|---|---|
+| Saúde | `GET /api/v1/health` |
+| Conta | `POST /api/v1/auth/{register,login,refresh,logout}`, `GET /api/v1/auth/me` |
+| Sync E2E | `GET /api/v1/sync/meta`, `GET/PUT/DELETE /api/v1/sync/snapshot` (409 em versão obsoleta) |
+| Licença | `GET /api/v1/license/public-key`, `POST /api/v1/license/verify` |
+| Admin licenças | `GET/POST /api/v1/admin/licenses`, `GET/PATCH/DELETE /api/v1/admin/licenses/:id`, `POST …/reissue-code`, `DELETE …/activations/:deviceId`, `GET /api/v1/admin/stats` |
+| Livro Web | `GET/POST /api/v1/book/shares`, `PATCH/DELETE /api/v1/book/shares/:id`, `POST /api/v1/book/public/:id/unlock`, `GET /api/v1/book/public/:id/content`, `GET /book/:id` (HTML) |
+
+Contrato completo, códigos de erro e regras de validação: [`docs/api-contract.md`](docs/api-contract.md).

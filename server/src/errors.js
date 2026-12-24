@@ -1,0 +1,56 @@
+// Erros da API — todos com o formato { error: { code, message, details? } }.
+export class ApiError extends Error {
+  constructor(status, code, message, details, headers = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    this.headers = headers;
+  }
+}
+
+export const errors = {
+  invalidRequest: (message = 'Pedido inválido.', details) =>
+    new ApiError(400, 'invalid_request', message, details),
+  unauthorized: (message = 'Não autenticado.', details) =>
+    new ApiError(401, 'unauthorized', message, details),
+  invalidCredentials: (message = 'Credenciais inválidas.') =>
+    new ApiError(401, 'invalid_credentials', message),
+  forbidden: (message = 'Sem permissão.') => new ApiError(403, 'forbidden', message),
+  licenseRevoked: (message = 'Licença revogada.') => new ApiError(403, 'license_revoked', message),
+  notFound: (message = 'Recurso não encontrado.') => new ApiError(404, 'not_found', message),
+  licenseInvalid: (message = 'Código de licença inválido.') =>
+    new ApiError(404, 'license_invalid', message),
+  methodNotAllowed: (message = 'Método não permitido.') =>
+    new ApiError(405, 'method_not_allowed', message),
+  versionConflict: (currentVersion, updatedAt) =>
+    new ApiError(409, 'version_conflict', 'Versão obsoleta do snapshot.', {
+      currentVersion,
+      updatedAt,
+    }),
+  emailTaken: (message = 'Email já registado.') => new ApiError(409, 'email_taken', message),
+  deviceLimitReached: (seatsUsed, maxDevices) =>
+    new ApiError(409, 'device_limit_reached', 'Limite de dispositivos atingido.', {
+      seatsUsed,
+      maxDevices,
+    }),
+  licenseExpired: (message = 'Licença expirada.') => new ApiError(410, 'license_expired', message),
+  shareExpired: (message = 'Credencial de leitura expirada ou revogada.') =>
+    new ApiError(410, 'share_expired', message),
+  payloadTooLarge: (message = 'Corpo do pedido demasiado grande.') =>
+    new ApiError(413, 'payload_too_large', message),
+  unsupportedMediaType: (message = 'Content-Type deve ser application/json.') =>
+    new ApiError(415, 'unsupported_media_type', message),
+  validationError: (message = 'Dados inválidos.', fields) =>
+    new ApiError(422, 'validation_error', message, fields ? { fields } : undefined),
+  rateLimited: (retryAfterSec) =>
+    new ApiError(
+      429,
+      'rate_limited',
+      'Demasiados pedidos. Tente novamente mais tarde.',
+      undefined,
+      { 'Retry-After': String(retryAfterSec) },
+    ),
+  internal: () => new ApiError(500, 'internal_error', 'Erro interno do servidor.'),
+};

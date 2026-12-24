@@ -1,0 +1,519 @@
+# O Livro Vivo v2 — Contrato da API (v1)
+
+> **Versão do contrato:** 1.1 (rev. editorial 2026-12-22: §3.1 sem nota de rascunho) · **API version:** `v1` · **Data:** 2026-12-22
+> **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
+> **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
+> **Consumidores:** cliente web/desktop (`app/`), Livro Web público (browser), painel de administração.
+
+Este documento é normativo para a integração do sync no cliente. O servidor **nunca** vê o conteúdo em claro do snapshot sincronizado (cifra ponta-a-ponta AES-256-GCM feita no cliente).
+
+---
+
+## 1. Convenções gerais
+
+| Item | Valor |
+|---|---|
+| Base URL (produção típica) | `https://api.exemplo.ao` (self-hosted; local: `http://127.0.0.1:8787`) |
+| Prefixo | `/api/v1` |
+| Tipo de conteúdo | `application/json; charset=utf-8` (pedidos e respostas JSON) |
+| Codificação | UTF-8. Todos os campos binários são **Base64 padrão** (RFC 4648 §4, com padding). |
+| Datas | ISO-8601 UTC com milissegundos: `2026-12-22T08:16:45.123Z` |
+| IDs | strings opacas (`usr_…`, `lic_…`, `sh_…`, `act_…`). Nunca interpretar o formato. |
+| Auth de conta | `Authorization: Bearer <accessToken>` (JWT HS256, TTL 15 min) |
+| Auth do Livro Web | token curto de partilha (`scope: "book"`), obtido em `/book/public/:shareId/unlock` |
+| Auth de admin | `Authorization: Bearer <accessToken>` de utilizador com `role: "admin"` |
+| Cabeçalhos de resposta | `X-API-Version: v1`, `X-Request-Id: <uuid>` (eco do pedido ou gerado) |
+| Limite de corpo | 10 MiB (`MAX_BODY_BYTES`, configurável no servidor). Excedido → `413 payload_too_large`. |
+| CORS | Origens permitidas por config `CORS_ORIGINS` (lista separada por vírgulas). Ver §9. |
+| Erros | Sempre JSON no formato do §2; nunca HTML. |
+
+### 1.1 Formato de erro (obrigatório)
+
+```json
+{
+  "error": {
+    "code": "invalid_credentials",
+    "message": "Credenciais inválidas.",
+    "details": {}
+  }
+}
+```
+
+- `code` é estável, em `snake_case`, para o cliente ramificar a lógica.
+- `message` é texto em português, para mostrar ao utilizador se necessário.
+- `details` é opcional (objeto; ex.: `currentVersion` num conflito).
+
+### 1.2 Tabela de erros
+
+| HTTP | `code` | Quando |
+|---|---|---|
+| 400 | `invalid_request` | JSON malformado, campos ausentes/inválidos, validação falhou |
+| 401 | `unauthorized` | Token ausente, inválido ou expirado; refresh token inválido |
+| 401 | `invalid_credentials` | Login/registo/unlock com credenciais erradas (não revela se o email existe) |
+| 403 | `forbidden` | Autenticado mas sem permissão (ex.: não é admin) |
+| 403 | `license_revoked` | Licença revogada |
+| 404 | `not_found` | Recurso inexistente (inclui `share` inexistente) |
+| 404 | `license_invalid` | Código de licença inválido (formato, assinatura ou inexistente) |
+| 405 | `method_not_allowed` | Método HTTP não suportado nesta rota |
+| 409 | `version_conflict` | `PUT /sync/snapshot` com `baseVersion` diferente da versão atual |
+| 409 | `device_limit_reached` | Licença já atingiu `maxDevices` (ou já está noutro dispositivo) |
+| 410 | `license_expired` | Licença expirada |
+| 410 | `share_expired` | Credencial do Livro Web expirou ou foi revogada |
+| 413 | `payload_too_large` | Corpo acima de `MAX_BODY_BYTES`, ou `ciphertext` acima de 8 MiB |
+| 415 | `unsupported_media_type` | `Content-Type` diferente de `application/json` em pedidos com corpo |
+| 422 | `validation_error` | Campos presentes mas com valores não aceites (tamanho, formato) — `details.fields` lista os campos |
+| 429 | `rate_limited` | Limite de pedidos excedido; resposta inclui `Retry-After: <segundos>` |
+| 500 | `internal_error` | Erro inesperado do servidor (sem detalhes internos no corpo) |
+
+---
+
+## 2. Saúde e versão
+
+### `GET /api/v1/health`
+
+Sem auth. Resposta `200`:
+
+```json
+{ "status": "ok", "service": "livro-vivo-server", "apiVersion": "v1", "appVersion": "2.0.0", "time": "2026-12-22T08:20:00.000Z" }
+```
+
+---
+
+## 3. Autenticação de conta
+
+Palavras-passe: **8–256 caracteres**, guardadas com **argon2id** (sem texto claro). O servidor nunca devolve a palavra-passe nem o hash. `email` é normalizado (trim + minúsculas) e tem de ter formato válido.
+
+Tokens:
+
+- **Access token**: JWT HS256. Claims: `sub` (userId), `role` (`user`|`admin`), `scope: "api"`, `typ: "access"`, `iat`, `exp` (+900 s). Assinado com `JWT_SECRET`.
+- **Refresh token**: string opaca (64 hex). Guardado no servidor **só como SHA-256**. TTL 30 dias. **Rotação obrigatória**: cada uso emite um novo par e revoga o anterior. Guardar em armazenamento seguro/local; nunca o pôr em URLs.
+
+### 3.1 `POST /api/v1/auth/register`
+
+```json
+{ "email": "ana@exemplo.ao", "password": "segredo-forte-123", "displayName": "Ana" }
+```
+
+`displayName` é opcional (2–80 caracteres).
+
+Resposta `201`:
+
+```json
+{
+  "user": { "id": "usr_01J…", "email": "ana@exemplo.ao", "displayName": "Ana", "role": "user", "createdAt": "2026-12-22T08:20:00.000Z" },
+  "accessToken": "<jwt>",
+  "expiresIn": 900,
+  "refreshToken": "<64 hex>",
+  "refreshExpiresAt": "2027-01-21T08:20:00.000Z"
+}
+```
+
+Erros: `422 validation_error` (email ou palavra-passe inválidos; `details.fields` indica os campos em falta ou inválidos) e `409 email_taken` (o email já está registado). No login (§3.2), credenciais erradas respondem sempre `401 invalid_credentials`, independentemente de o email existir.
+
+### 3.2 `POST /api/v1/auth/login`
+
+```json
+{ "email": "ana@exemplo.ao", "password": "segredo-forte-123" }
+```
+
+Resposta `200`: igual ao registo (`user`, `accessToken`, `expiresIn`, `refreshToken`, `refreshExpiresAt`).
+
+Erro: `401 invalid_credentials` (email ou palavra-passe errados — mesma resposta nos dois casos).
+
+### 3.3 `POST /api/v1/auth/refresh`
+
+```json
+{ "refreshToken": "<64 hex>" }
+```
+
+Resposta `200`: novo par `{ "accessToken", "expiresIn", "refreshToken", "refreshExpiresAt" }` (o refresh apresentado fica revogado; reutilização de um token revogado → `401 unauthorized` e revoga toda a família de refresh tokens do utilizador).
+
+### 3.4 `POST /api/v1/auth/logout`
+
+Auth: Bearer access token. Body `{ "refreshToken": "<64 hex>" }` (opcional; se ausente revoga todos os refresh tokens do utilizador).
+
+Resposta `204` (sem corpo).
+
+### 3.5 `GET /api/v1/auth/me`
+
+Auth: Bearer. Resposta `200`:
+
+```json
+{
+  "user": { "id": "usr_01J…", "email": "ana@exemplo.ao", "displayName": "Ana", "role": "user", "createdAt": "…" },
+  "sync": { "version": 3, "updatedAt": "2026-12-22T08:18:12.000Z", "size": 148203 },
+  "license": { "plan": "lifetime", "status": "active", "expiresAt": null, "activatedAt": "2026-12-22T08:11:00.000Z" }
+}
+```
+
+`sync` é `null` se nunca houve snapshot; `license` é `null` se o utilizador nunca ativou uma.
+
+---
+
+## 4. Sync de snapshot cifrado ponta-a-ponta
+
+**Modelo de confiança:** o cliente deriva uma chave de 256 bits a partir de uma *frase-passe de sincronização* (separada da palavra-passe da conta) com **PBKDF2-HMAC-SHA256**, 310 000 iterações, salt aleatório de 16 bytes. Cifra o JSON do estado com **AES-256-GCM**, IV aleatório de 12 bytes, tag de 16 bytes anexada ao ciphertext (`ciphertext = cifrado || tag`, prática Web Crypto). O servidor **não recebe** a chave nem a frase-passe: apenas valida formato e tamanho e guarda/entrega os campos opacos.
+
+O JSON cifrado é escolha exclusiva do cliente (recomendado: o estado completo `state` versionado em `schemaVersion`). O servidor não interpreta. O snapshot é **um blob opaco versionado**: cada `PUT` bem-sucedido incrementa a versão no servidor; nunca há escrita parcial nem alteração de conteúdo no servidor.
+
+### 4.1 `GET /api/v1/sync/meta`
+
+Auth: Bearer. Resposta `200`:
+
+```json
+{ "meta": { "version": 3, "updatedAt": "2026-12-22T08:18:12.000Z", "size": 148203 } }
+```
+
+Se nunca houve snapshot: `{ "meta": null }` (`200`). Útil para decidir se vale a pena descarregar o snapshot.
+
+### 4.2 `GET /api/v1/sync/snapshot`
+
+Auth: Bearer. Resposta `200`:
+
+```json
+{
+  "snapshot": {
+    "version": 3,
+    "updatedAt": "2026-12-22T08:18:12.000Z",
+    "alg": "AES-256-GCM",
+    "kdf": { "algorithm": "PBKDF2-HMAC-SHA256", "iterations": 310000, "salt": "<b64 16 bytes>" },
+    "iv": "<b64 12 bytes>",
+    "ciphertext": "<b64>",
+    "deviceId": "dev_ab12…"
+  }
+}
+```
+
+Sem snapshot: `{ "snapshot": null }` (`200`).
+
+### 4.3 `PUT /api/v1/sync/snapshot`
+
+Auth: Bearer. Body:
+
+```json
+{
+  "baseVersion": 3,
+  "alg": "AES-256-GCM",
+  "kdf": { "algorithm": "PBKDF2-HMAC-SHA256", "iterations": 310000, "salt": "<b64 16 bytes>" },
+  "iv": "<b64 12 bytes>",
+  "ciphertext": "<b64>",
+  "deviceId": "dev_ab12…"
+}
+```
+
+Regras:
+
+- `baseVersion` é a versão que o cliente tinha quando começou a editar: `0`/`null` quando ainda não existe snapshot local remoto. `PUT` com `baseVersion` igual à versão atual (ou `0`/`null` se não existe) grava e passa a versão `atual + 1`.
+- Se `baseVersion` não corresponder → **`409 version_conflict`** com `details: { "currentVersion": 3, "updatedAt": "…" }`. O cliente deve então fazer `GET /sync/snapshot`, decifrar, **fundir registo a registo** (ver §4.6), e reenviar com a versão atual como `baseVersion`.
+- Validação (⇒ `422 validation_error`): `alg === "AES-256-GCM"`; `kdf.algorithm === "PBKDF2-HMAC-SHA256"`; `kdf.iterations` inteiro ≥ 100 000; `salt` Base64 de ≥ 16 bytes; `iv` Base64 de 12 bytes; `ciphertext` Base64, ≤ 8 MiB (após descodificar), mínimo 17 bytes; `deviceId` string 1–64 (opcional).
+- Conteúdo é opaco: o servidor não tenta descodificar nem validar JSON lá dentro.
+
+Resposta `200`:
+
+```json
+{ "version": 4, "updatedAt": "2026-12-22T08:30:00.000Z", "size": 148210 }
+```
+
+### 4.4 `DELETE /api/v1/sync/snapshot`
+
+Auth: Bearer. Apaga o snapshot remoto do utilizador (irreversível; os dados locais não são tocados). Resposta `204`. Eliminações de registos individuais **não** usam este endpoint: são tombstones dentro do payload cifrado (§4.6).
+
+### 4.5 Sequência recomendada para o adapter do cliente
+
+1. `GET /sync/meta` → se `meta.version === local.knownRemoteVersion` e `updatedAt` igual, nada a fazer.
+2. `GET /sync/snapshot` → descarregar, derivar chave (PBKDF2 com `kdf.salt`/`kdf.iterations`), decifrar AES-GCM; em erro de decifração → chave errada (mostrar "frase-passe de sincronização incorreta").
+3. Para enviar: cifrar estado atual → `PUT` com `baseVersion = versão remota conhecida`.
+4. `409` → resolver conflito e repetir uma vez; `401` → tentar `POST /auth/refresh` uma vez e repetir; falha de rede → manter em fila local e tentar mais tarde (a app continua 100 % funcional offline).
+5. Sem rede ou servidor não configurado → o modo online fica inativo sem erros visíveis; nunca bloquear a UI.
+
+### 4.6 Fusão no cliente e tombstones (normativo para o adapter)
+
+O servidor só compara versões; a fusão é toda no cliente, sobre o estado decifrado:
+
+- O estado cifrado contém registos com `id` (UUID estável), `updatedAt` (ISO-8601) e, quando apagados, `deleted: true` (tombstone com `deletedAt`). Os tombstones são mantidos no payload durante pelo menos 90 dias antes de poderem ser compactados; **nunca** se remove um registo sem deixar tombstone.
+- Ao receber `409 version_conflict`: `GET /sync/snapshot` → decifrar → para cada `id`, escolher o registo com `updatedAt` mais recente; em empate exato, escolha determinística pelo `id` (ordem lexicográfica do JSON canónico). Um tombstone mais recente vence o registo vivo; um registo vivo mais recente vence o tombstone. Registos só presentes de um lado são mantidos. Nenhuma versão é descartada em silêncio: se o `updatedAt` empatar com conteúdo diferente, conserva-se o do remoto e registra-se um aviso local de conflito.
+- O resultado da fusão é cifrado de novo e enviado com `PUT` e `baseVersion = currentVersion` do `409`; em novo `409` (outro dispositivo escreveu entretanto) repetir o ciclo, no máximo 5 vezes, e depois deixar em fila local.
+- Chaves de cifra: o sync usa uma chave derivada apenas da *frase-passe de sincronização* (§4), nunca a palavra-passe da conta nem a palavra-passe do envelope.
+
+---
+
+## 5. Licença
+
+**Regra de ouro:** a licença **nunca tranca dados locais**. Sem licença ou sem rede, memórias, livro, envelopes selados e exportação continuam 100 % funcionais. A licença serve para o estado `verified`, revogação e funcionalidades online.
+
+### 5.0 Formato do código (assinado Ed25519)
+
+```
+LV2.<payload_b64url>.<assinatura_b64url>
+```
+
+- `payload_b64url`: JSON compacto em UTF-8, Base64url sem padding (RFC 4648 §5), com as chaves por esta ordem:
+  ```json
+  {"v":1,"id":"lic_01J…","plan":"lifetime","iat":1797924000,"exp":null,"maxDevices":2}
+  ```
+  - `v`: versão do formato (`1`); `id`: id da licença; `plan`: `lifetime` | `annual` | `trial`; `iat`: emissão em segundos Unix; `exp`: expiração em segundos Unix ou `null`; `maxDevices`: 1–10. **Sem dados pessoais** no payload (nome/email ficam só na BD do servidor).
+- `assinatura_b64url`: assinatura **Ed25519** (64 bytes) sobre os bytes UTF-8 de `"LV2." + payload_b64url`, com a chave privada do servidor.
+- `GET /api/v1/license/public-key` (sem auth) devolve a chave pública para verificação offline:
+  ```json
+  {
+    "algorithm": "Ed25519",
+    "keyId": "lv2-lic-2026-01",
+    "format": "raw-32-bytes-base64",
+    "publicKey": "<32 bytes em Base64 padrão>",
+    "jwk": { "kty": "OKP", "crv": "Ed25519", "x": "<base64url sem padding>", "kid": "lv2-lic-2026-01" }
+  }
+  ```
+  A chave pública correspondente é fixada no cliente (ficheiro de configuração do build). A chave privada nunca sai do servidor (env `LICENSE_PRIVATE_KEY` ou ficheiro `LICENSE_PRIVATE_KEY_PATH`).
+- Verificação offline no cliente: separar os 3 segmentos → descodificar payload e assinatura → `Ed25519.verify(publicKey, "LV2."+payload_b64url, assinatura)` → `payload.v === 1` → `payload.exp` ausente ou futuro. Se qualquer passo falhar, o código é rejeitado; nunca se fabrica estado válido localmente.
+
+### 5.1 `POST /api/v1/license/verify`
+
+Sem auth de conta (a app portátil também valida licenças). Body:
+
+```json
+{ "licenseCode": "LV2.eyJ2Ijox….<assinatura>", "deviceId": "dev_ab12…", "deviceName": "PC da Ana" }
+```
+
+Comportamento:
+
+1. Valida o formato e verifica a assinatura Ed25519 com a chave do servidor; se inválido → `404 license_invalid` (mesma resposta para formato, assinatura ou id inexistente).
+2. Carrega a licença pelo `payload.id`; verifica `status` (`revoked` → `403 license_revoked`; expirada na BD ou `payload.exp` no passado → `410 license_expired`).
+3. Associa o dispositivo se ainda não estiver associado (primeira verificação), respeitando `maxDevices` (cheio → `409 device_limit_reached`); atualiza `lastSeenAt`. Idempotente para o mesmo `deviceId`.
+
+Resposta `200`:
+
+```json
+{
+  "valid": true,
+  "license": {
+    "id": "lic_01J…",
+    "plan": "lifetime",
+    "status": "active",
+    "expiresAt": null,
+    "activatedAt": "2026-12-22T08:11:00.000Z",
+    "deviceId": "dev_ab12…",
+    "maxDevices": 2,
+    "seatsUsed": 1
+  },
+  "serverTime": "2026-12-22T08:20:00.000Z"
+}
+```
+
+Erros: `404 license_invalid`, `403 license_revoked`, `410 license_expired`, `409 device_limit_reached` (com `details.seatsUsed`, `details.maxDevices`), `422 validation_error` (campos ausentes/`licenseCode` com mais de 1024 chars/`deviceId` inválido).
+
+### 5.2 Estado offline e revogação
+
+- O cliente guarda o último resultado verificado (código + payload + `deviceId` + data) e aceita-o offline até 30 dias, mostrando "verificado (última validação em …)". Se o código tiver `exp` no passado, expira offline na mesma.
+- Na ligação seguinte à rede, o cliente repete `POST /license/verify`; uma licença revogada passa a `revoked` localmente para o estado `verified`. **Continuam a funcionar**, mesmo revogadas ou sem licença: memórias, livro, envelopes selados e exportação.
+- O cliente verifica sempre a assinatura offline primeiro; a chamada ao servidor só acrescenta estado de ativação/revogação.
+
+---
+
+## 6. Administração de licenças
+
+Todas as rotas exigem Bearer de utilizador com `role: "admin"`. Não-admin → `403 forbidden`. O primeiro admin é criado por variáveis de ambiente (`ADMIN_EMAIL` + `ADMIN_PASSWORD`) no arranque, ou por CLI: `npm run admin:create -- --email a@b.c --password '…'`.
+
+### 6.1 `POST /api/v1/admin/licenses`
+
+```json
+{ "plan": "lifetime", "maxDevices": 2, "expiresAt": null, "customerName": "Ana", "customerEmail": "ana@exemplo.ao", "count": 1 }
+```
+
+- `plan`: `"lifetime"` | `"annual"` | `"trial"`.
+- `maxDevices`: inteiro 1–10 (default 2).
+- `count`: 1–100 (default 1) — gera vários códigos de uma vez (lote).
+- `expiresAt`: ISO-8601 ou `null` (obrigatório quando `plan !== "lifetime"`; para `lifetime` deve ser `null`).
+- Cada licença gera um **código assinado Ed25519** (§5.0) com o respetivo `id` no payload; o código completo só é devolvido nesta resposta.
+
+Resposta `201`:
+
+```json
+{
+  "licenses": [
+    { "id": "lic_01J…", "code": "LV2.eyJ2Ijox….<assinatura>", "keyPrefix": "LV2.eyJ2Ijox", "plan": "lifetime", "status": "active",
+      "maxDevices": 2, "seatsUsed": 0, "expiresAt": null, "customerName": "Ana", "customerEmail": "ana@exemplo.ao", "createdAt": "…" }
+  ]
+}
+```
+
+⚠️ `code` (o código assinado completo) só é devolvido nesta resposta; a BD guarda apenas `id`, `keyPrefix` e metadados — o código pode ser re-emitido a partir da BD assinando de novo (mesmo `id`, `plan`, `exp`, `maxDevices`), portanto mantém-se recuperável pelo admin se a chave privada existir. Não expor a chave privada.
+
+### 6.2 `GET /api/v1/admin/licenses`
+
+Query: `?status=active|revoked|expired&q=<prefixo/email>&limit=50&offset=0` (limit ≤ 200).
+
+Resposta `200`: `{ "licenses": [ { …sem `code`… } ], "total": 12, "limit": 50, "offset": 0 }`
+
+### 6.3 `GET /api/v1/admin/licenses/:id`
+
+Resposta `200`: `{ "license": {…}, "activations": [ { "id": "act_…", "deviceId": "dev_…", "deviceName": "PC da Ana", "activatedAt": "…", "lastSeenAt": "…" } ] }`
+
+### 6.4 `PATCH /api/v1/admin/licenses/:id`
+
+Body (qualquer subconjunto): `{ "status": "revoked" | "active", "maxDevices": 3, "expiresAt": "2027-12-31T00:00:00.000Z" | null, "plan": "annual", "customerName": "…", "customerEmail": "…" }`.
+
+Resposta `200`: `{ "license": {…} }`.
+
+### 6.5 `DELETE /api/v1/admin/licenses/:id/activations/:deviceId`
+
+Liberta um lugar (o dispositivo terá de se ativar de novo). Resposta `204`.
+
+### 6.6 `POST /api/v1/admin/licenses/:id/reissue-code`
+
+Re-emite o código assinado Ed25519 para uma licença existente (mesmo `id`, `plan`, `exp`, `maxDevices` atuais). Resposta `200`: `{ "license": { …com `code`… } }`.
+
+### 6.7 `DELETE /api/v1/admin/licenses/:id`
+
+Revoga a licença (`status: "revoked"`; não apaga historicamente). Resposta `204`.
+
+### 6.8 `GET /api/v1/admin/stats`
+
+Resposta `200`:
+
+```json
+{ "users": 42, "licenses": { "total": 50, "active": 45, "revoked": 5 }, "activations": 61, "snapshots": 30, "shares": { "active": 3, "expired": 8 }, "storageBytes": 4200000 }
+```
+
+---
+
+## 7. Livro Web público (read-only, credenciais temporárias)
+
+O proprietário (autenticado com Bearer) cria uma **partilha** com: rótulo (ex.: "Tio João"), as secções publicadas, o título, e a data/hora de expiração. O cliente envia o **conteúdo já renderizado/sanitizado** das secções escolhidas (JSON da estrutura do livro — ver §7.1); o servidor guarda-o e serve-o apenas a quem tiver as credenciais dessa partilha, até expirar.
+
+> Nota de privacidade (normativa): o snapshot de sync é E2E (o servidor não vê). O Livro Web é uma **publicação explícita** do proprietário — o servidor guarda o conteúdo publicado, em claro, porque tem de o servir. Só é publicado o que o proprietário escolher; o cliente deve avisar isso na UI.
+
+### 7.1 `POST /api/v1/book/shares` (proprietário, Bearer do §3)
+
+```json
+{
+  "label": "Tio João",
+  "title": "O Livro Vivo de Ana",
+  "expiresAt": "2026-12-29T23:59:59.000Z",
+  "sections": [
+    { "id": "familia", "title": "Família", "blocks": [ { "type": "paragraph", "text": "…" } ] }
+  ]
+}
+```
+
+- `expiresAt`: obrigatório, ISO-8601 no futuro, máximo 365 dias à frente.
+- `sections`: array (1–40). Cada secção: `id` (string 1–64), `title` (1–120), `blocks` (array de objetos JSON; texto limitado a 1 MiB no total). O servidor guarda como JSON, **não interpreta HTML**; nunca é servido como HTML.
+- Credenciais: o servidor gera `username` (ex.: `leitor-a1b2`) e uma `password` aleatória (20 caracteres, exibida **uma única vez**). O proprietário pode opcionalmente fornecer `"password"` (8–128 chars) no pedido.
+- `maxUnlocks` opcional (1–1000) limita o número de aberturas (útil como "acesso temporário").
+
+Resposta `201`:
+
+```json
+{
+  "share": {
+    "id": "sh_01J…",
+    "label": "Tio João",
+    "title": "O Livro Vivo de Ana",
+    "username": "leitor-a1b2",
+    "password": "Xy7k-…",
+    "url": "https://api.exemplo.ao/book/sh_01J…",
+    "sections": ["familia"],
+    "expiresAt": "2026-12-29T23:59:59.000Z",
+    "maxUnlocks": null,
+    "unlockCount": 0,
+    "createdAt": "2026-12-22T08:20:00.000Z",
+    "revokedAt": null
+  }
+}
+```
+
+⚠️ `password` só aparece nesta resposta. Guardar só no registo local do proprietário se este quisrer.
+
+### 7.2 `GET /api/v1/book/shares` (proprietário)
+
+Resposta `200`: `{ "shares": [ {…sem `password`…} ] }` (ordenadas por `createdAt` desc).
+
+### 7.3 `PATCH /api/v1/book/shares/:id` (proprietário)
+
+Body: `{ "expiresAt": "…" , "label": "…", "maxUnlocks": 5 }` (qualquer subconjunto). Resposta `200`: `{ "share": {…} }`.
+
+### 7.4 `DELETE /api/v1/book/shares/:id` (proprietário)
+
+Revoga imediatamente a partilha (sessões abertas deixam de funcionar). Resposta `204`.
+
+### 7.5 `POST /api/v1/book/public/:shareId/unlock`
+
+Sem auth. Body: `{ "username": "leitor-a1b2", "password": "Xy7k-…" }`.
+
+Resposta `200`:
+
+```json
+{ "token": "<jwt scope=book>", "tokenType": "Bearer", "expiresAt": "2026-12-22T08:50:00.000Z", "expiresIn": 1800 }
+```
+
+- O token expira em 30 min **ou** na expiração da partilha (o que for mais cedo).
+- Erros: `404 not_found` (partilha inexistente), `410 share_expired` (expirada/revogada/limite de aberturas atingido), `401 invalid_credentials`, `429 rate_limited` (5 tentativas falhadas/minuto por IP + partilha).
+
+### 7.6 `GET /api/v1/book/public/:shareId/content`
+
+Auth: `Authorization: Bearer <token scope=book>` (só para essa partilha).
+
+Resposta `200`:
+
+```json
+{
+  "book": {
+    "title": "O Livro Vivo de Ana",
+    "sections": [ { "id": "familia", "title": "Família", "blocks": [ { "type": "paragraph", "text": "…" } ] } ],
+    "readOnly": true,
+    "generatedAt": "2026-12-22T08:20:00.000Z",
+    "expiresAt": "2026-12-29T23:59:59.000Z"
+  }
+}
+```
+
+Cabeçalhos da resposta: `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`.
+
+Erros: `401 unauthorized` (token inválido/scope errado), `410 share_expired`.
+
+### 7.7 Página do leitor: `GET /book/:shareId` (HTML)
+
+Página mínima estática servida pelo servidor (não é JSON): pede utilizador + palavra-passe → `unlock` → `content` → mostra as secções em read-only (`user-select: none`, sem botões de download/impressão, `@media print { display:none }`, listener que bloqueia Ctrl/Cmd+P/S). Honestidade: nenhuma página consegue impedir uma captura de ecrã; o servidor também aplica CSP restritiva.
+
+---
+
+## 8. Rate limiting
+
+Por IP (e, onde indicado, por chave), janela deslizante em memória no processo (reinicia com o servidor):
+
+| Rota | Limite |
+|---|---|
+| `POST /auth/register` | 5 / 15 min / IP |
+| `POST /auth/login` | 10 / 15 min / IP + 5 / 15 min / email |
+| `POST /auth/refresh` | 30 / 15 min / IP |
+| `POST /license/verify` | 20 / 15 min / IP; 10 / 15 min / código de licença |
+| `POST /book/public/:id/unlock` | 5 / 5 min / IP + partilha |
+| Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
+| Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
+
+Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`) e cabeçalho `Retry-After: <segundos>`. `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` são enviados quando aplicável.
+
+---
+
+## 9. CORS e cabeçalhos
+
+- Origens por omissão em desenvolvimento/desktop: `http://localhost:8099`, `http://127.0.0.1:8099`, `https://tauri.localhost`, `http://tauri.localhost`, `tauri://localhost` — configurável em `CORS_ORIGINS`.
+- Origem `null` (`file://`) **não** é suportada por omissão: o build IIFE de ficheiro único corre sem sync e sem PWA (limitação documentada); o modo portátil suportado é o executável Tauri, cuja origem está na lista acima.
+- `Access-Control-Allow-Headers: Authorization, Content-Type, X-Request-Id`; `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS`; `Access-Control-Max-Age: 600`; `Vary: Origin`.
+- Cabeçalhos de segurança em todas as respostas: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security` quando atrás de HTTPS (`TRUST_PROXY=1` / reverse proxy).
+
+---
+
+## 10. Versão e compatibilidade
+
+- Versão na rota (`/api/v1`). Mudanças **compatíveis** (novos campos opcionais, novos códigos de erro) não mudam a versão; o cliente ignora campos desconhecidos e trata códigos de erro desconhecidos como erro genérico.
+- Mudanças **incompatíveis** criam `/api/v2`. O servidor responde a `/api/v1` durante pelo menos uma versão minor.
+- O cliente deve enviar `X-Client-Version: livro-vivo-app/2.0.0` (opcional; apenas registado para diagnóstico).
+- `GET /api/v1/health` devolve `apiVersion` e `appVersion`; o cliente pode detetá-lo no arranque do modo online.
+
+## 11. Configuração do servidor (variáveis de ambiente)
+
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`.
+
+---
+
+*Este contrato (versão 1.1) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

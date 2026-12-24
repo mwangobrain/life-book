@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "O Livro Vivo",
+  "short_name": "Livro Vivo",
+  "description": "Escreve a tua vida, uma memória de cada vez.",
+  "lang": "pt",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7e7ce",
+  "theme_color": "#1e3a2e",
+  "categories": ["lifestyle", "books"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

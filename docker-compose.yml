@@ -1,0 +1,26 @@
+services:
+  server:
+    build: ./server
+    container_name: livro-vivo-server
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      NODE_ENV: production
+      PORT: 8787
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+      DB_PATH: /data/livro-vivo.sqlite
+      LICENSE_PRIVATE_KEY_PATH: /data/keys/license-ed25519-private.pem
+      LICENSE_KEY_ID: ${LICENSE_KEY_ID:-lv2-lic-2026-01}
+      # Defina JWT_SECRET no ficheiro .env ao lado deste docker-compose.yml (mínimo 32 caracteres).
+      JWT_SECRET: ${JWT_SECRET:-dev-only-mude-este-segredo-antes-de-producao-0000}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@exemplo.ao}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-mude-esta-passe-123}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8099,http://127.0.0.1:8099,https://tauri.localhost,http://tauri.localhost,tauri://localhost}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    volumes:
+      - livro_vivo_data:/data
+
+volumes:
+  livro_vivo_data:
