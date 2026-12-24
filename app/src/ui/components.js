@@ -32,6 +32,7 @@ export function memoryItem(memory, { showStage = true, level = 'h3' } = {}) {
       emotions && h('span', {}, emotions),
       h('span', {}, `escrita a ${formatDate(memory.date)}`),
       memory.source === 'colaboracao' && h('span', {}, 'de um colaborador'),
+      memory.source && memory.source !== 'colaboracao' && h('span', {}, 'a partir de uma fonte'),
     ),
   );
 }

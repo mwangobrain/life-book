@@ -1043,3 +1043,67 @@ dialog > div:not(.actions) {
     grid-template-columns: 1fr;
   }
 }
+
+/* Vida digital — fontes próprias */
+.sources-panel {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s5);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--border);
+}
+.sources-panel .lead {
+  max-width: 62ch;
+  color: var(--ink-muted);
+}
+.source-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  align-items: baseline;
+  justify-content: space-between;
+}
+.source-head h3 {
+  margin: 0;
+}
+.badge {
+  display: inline-block;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  font-size: var(--small);
+  line-height: 1.6;
+}
+.badge[data-estado='aprovada'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.badge[data-estado='proposta'] {
+  border-color: var(--gold-deep);
+  background: var(--sand-soft);
+  color: var(--ink);
+}
+.source-editor {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.source-editor .facts {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.source-editor .facts legend {
+  font-weight: 600;
+}
+.sources > li.source {
+  gap: var(--s2);
+}

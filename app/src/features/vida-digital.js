@@ -21,6 +21,7 @@ import {
 import { plural } from '../core/text.js';
 import { formatDate, formatDateTime } from '../core/dates.js';
 import { NetworkError, ApiError } from '../services/api.js';
+import { sourcesPanel } from './vida-fontes.js';
 
 const FILTROS = [['todos', 'Todos'], ['porMarcar', 'Por marcar'], ...Object.entries(VIDA_STATUS)];
 
@@ -444,6 +445,7 @@ export function render(ctx) {
     ),
     status,
     results,
+    sourcesPanel(ctx),
     honesty(
       'A pesquisa é feita por dois serviços externos: Tavily (pesquisa) e Gemini (triagem). ' +
         'Só recebem o nome e o contexto que escreveres. Os achados ficam no teu livro e podem ser ' +
