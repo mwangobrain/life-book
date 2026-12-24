@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.3 (rev. 2026-12-24: §13 Vida Digital — fontes próprias, extração e proposta de narrativa) · **API version:** `v1` · **Data:** 2026-12-24
+> **Versão do contrato:** 1.4 (rev. 2026-12-24: §14 Livros — 12 categorias, índice e capítulos escritos com IA) · **API version:** `v1` · **Data:** 2026-12-24
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), Livro Web público (browser), painel de administração.
@@ -58,6 +58,10 @@ Este documento é normativo para a integração do sync no cliente. O servidor *
 | 409 | `version_conflict` | `PUT /sync/snapshot` com `baseVersion` diferente da versão atual |
 | 409 | `device_limit_reached` | Licença já atingiu `maxDevices` (ou já está noutro dispositivo) |
 | 409 | `source_locked` | A fonte própria já foi aprovada ou rejeitada e não se altera |
+| 409 | `book_locked` | O livro já está aprovado, ou o índice já tem capítulos escritos |
+| 409 | `book_no_outline` | Ainda não há índice: os capítulos só se escrevem depois de o propor |
+| 422 | `book_incomplete` | Aprovar um livro com capítulos por escrever (traz `details.capitulos`) |
+| 503 | `books_unavailable` | Falta a chave do Gemini para escrever livros (§14) |
 | 410 | `license_expired` | Licença expirada |
 | 410 | `share_expired` | Credencial do Livro Web expirou ou foi revogada |
 | 413 | `payload_too_large` | Corpo acima de `MAX_BODY_BYTES`, ou `ciphertext` acima de 8 MiB |
@@ -494,6 +498,7 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /book/public/:id/unlock` | 5 / 5 min / IP + partilha |
 | `POST /vida/search` | 6 / 15 min / utilizador (cada pesquisa gasta 4 chamadas à Tavily e 1 ao Gemini) |
 | `POST /vida/sources` | 10 / 60 min / utilizador (cada fonte gasta 1 extração e 1 proposta) |
+| `POST /books/:id/outline` e `POST /books/:id/chapters/:n/generate` | 5 / 60 min / utilizador (cada uma é uma escrita completa do Gemini) |
 | Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
 | Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
 
@@ -519,7 +524,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`.
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500).
 
 ---
 
@@ -755,4 +760,167 @@ Sem corpo. Marca `rejeitada`; a fonte fica arquivada e **não** cria memória. `
 
 Tabela `vida_sources` (id, user_id, tipo, titulo, url, nome, mime, texto, caracteres, estado, etapa, narrativa, factos_json, criada_em, atualizada_em, aprovada_em), criada no arranque (`applySchema`). No cliente não há coleção nova: a lista vem sempre do servidor (esta funcionalidade precisa dele para extrair e propor) e a memória aprovada entra na coleção `memories`, que viaja no snapshot cifrado do §4.
 
-*Este contrato (versão 1.3) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+## 14. Livros — editor com IA e 12 categorias
+
+O módulo Livro deixa de ter capítulos fixos: o autor escolhe uma **categoria**, com público, tom e estrutura próprios, e o Gemini escreve o índice e cada capítulo a partir do acervo que já está no sistema (memórias, pessoas, bens e Vida Digital).
+
+**Factos só do sistema.** O material que o modelo recebe vai no corpo do pedido e é o acervo do próprio autor (escolhido no assistente de criação). O servidor usa-o para o prompt e **não o grava**: as tabelas só guardam o livro, os capítulos e o texto que o Gemini escreveu. O que for inventado (cenas, diálogos) leva a marca `[ficção]` e o livro da categoria `ficcao-inspirada` é assinalado como ficção.
+
+**Nada é publicado sem revisão.** O livro anda em `rascunho` → `em_edicao` → `aprovado`, e cada capítulo em `vazio` → `gerado` → `revisto` → `aprovado`. Só um livro `aprovado` pode ser exportado como final; a edição do autor é sempre a que fica.
+
+### 14.1 `GET /api/v1/books/categories` (público)
+
+`200`:
+
+```json
+{
+  "categories": [
+    {
+      "id": "memorias-netos",
+      "nome": "Memórias para os netos",
+      "descricao": "A vida contada a crianças: como era o mundo quando cresceste…",
+      "publico": "Netos e bisnetos, a partir dos 8 anos",
+      "estrutura": [
+        { "titulo": "A casa onde cresci", "proposito": "O lugar, os cheiros e as pessoas da infância." }
+      ],
+      "fontes": [
+        { "id": "memorias", "nome": "Memórias" },
+        { "id": "pessoas", "nome": "Pessoas" },
+        { "id": "bens", "nome": "Bens" },
+        { "id": "vida", "nome": "Vida Digital" }
+      ],
+      "privado": false,
+      "ficcao": false
+    }
+  ]
+}
+```
+
+As 12 categorias são: `memorias-netos`, `vida-profissional`, `diario-privado`, `vida-familiar`, `cartas-futuro`, `raizes-terra`, `valores-ensinamentos`, `cronologia-comentada`, `retratos-pessoas`, `ficcao-inspirada`, `viagens-lugares`, `album-ilustrado`. `privado: true` no `diario-privado` e nas `cartas-futuro` (§14.4); `ficcao: true` na `ficcao-inspirada`. O prompt de cada categoria fica no servidor e não sai nesta resposta.
+
+### 14.2 `POST /api/v1/books` (autenticado)
+
+```json
+{
+  "categoria": "memorias-netos",
+  "titulo": "Para os meus netos",
+  "publico": "Netos e bisnetos",
+  "paginas": 60,
+  "fontes": ["memorias", "pessoas"]
+}
+```
+
+- `categoria`: uma das 12. `titulo`: 1–120. `publico`: 1–120 (por omissão, o da categoria). `paginas`: inteiro 10–400 (por omissão 40). `fontes`: subconjunto de `memorias`, `pessoas`, `bens`, `vida` (por omissão, as da categoria).
+- Criar **não** gasta geração: só o índice e os capítulos chamam o Gemini.
+
+`201`: `{ "book": { … } }` com `estado: "rascunho"`, `privado`, `ficcao`, `fontes` e `capitulos: { total, escritos, palavras }`.
+
+### 14.3 `GET /api/v1/books` e `GET /api/v1/books/:id` (autenticado)
+
+`GET /books` → `200 { "books": [ … ] }` (50 mais recentes, sem capítulos, com contagens).
+`GET /books/:id` → `200 { "book": { … }, "chapters": [ … ] }`:
+
+```json
+{
+  "numero": 1,
+  "titulo": "A casa do quintal",
+  "resumo": "A infância na casa dos avós.",
+  "texto": "A casa tinha um quintal comprido…",
+  "palavras": 1840,
+  "estado": "gerado",
+  "ficcao": false,
+  "temTexto": true,
+  "atualizadoEm": "2026-12-24T23:10:00.000Z"
+}
+```
+
+Num livro privado, os capítulos não trazem `titulo`, `resumo` nem `texto`; trazem `cifrado` (§14.4). `404 not_found` quando o livro não existe ou é de outro utilizador.
+
+### 14.4 `POST /api/v1/books/:id/outline` (autenticado)
+
+O Gemini propõe o índice. Corpo opcional:
+
+```json
+{ "material": { "memorias": [ … ], "pessoas": [ … ], "bens": [ … ], "vida": [ … ] } }
+```
+
+- `material.memorias[]`: `titulo`, `etapa`, `data`, `narrativa`, `pessoas`, `lugar`. `pessoas[]`: `nome`, `relacao`, `notas`. `bens[]`: `etiqueta`, `categoria`, `descricao`, `data`. `vida[]`: `titulo`, `fonte`, `resumo`, `url`. Até 150 itens por lista; o total é cortado em `BOOK_MAX_MATERIAL_CHARS`.
+
+`200`:
+
+```json
+{
+  "book": { "…": "…", "capitulos": { "total": 6, "escritos": 0, "palavras": 0 } },
+  "chapters": [ { "numero": 1, "titulo": "A casa do quintal", "resumo": "…", "estado": "vazio" } ]
+}
+```
+
+- O número de capítulos vem de `paginas` (≈ 6 páginas por capítulo), no mínimo 2 e no máximo **25**; o que o modelo devolver a mais é cortado.
+- O índice só se propõe enquanto o livro não tem capítulos escritos (`409 book_locked` depois) e nunca num livro `aprovado`.
+- Falhas do fornecedor: `502 provider_error` (índice ilegível), `504 provider_timeout`, `503 books_unavailable` (sem `GEMINI_API_KEY`). Nada é gravado quando falha.
+
+**Livros privados.** O índice volta na resposta para o cliente o selar; no servidor os capítulos ficam com `titulo`, `resumo` e `texto` vazios. A geração de um capítulo devolve o texto na resposta com `"guardado": false` e o servidor guarda apenas `palavras` e o estado — o texto em claro nunca fica na base de dados. O cliente envia depois o envelope cifrado (`cifrado`) na edição (§14.5); é este envelope que o servidor guarda e devolve em `GET /books/:id`.
+
+### 14.5 `POST /api/v1/books/:id/chapters/:n/generate` (autenticado)
+
+Corpo opcional: `{ "material": { … }, "anterior": "último parágrafo do capítulo anterior", "titulo": "…", "resumo": "…" }`. `titulo`/`resumo` só são usados quando o capítulo é privado (no servidor não há títulos para ler).
+
+`200`:
+
+```json
+{
+  "book": { "…": "…", "estado": "em_edicao" },
+  "chapter": {
+    "numero": 1,
+    "titulo": "A casa do quintal",
+    "resumo": "…",
+    "texto": "A casa tinha um quintal comprido…",
+    "palavras": 1840,
+    "estado": "gerado",
+    "guardado": true,
+    "truncado": false
+  }
+}
+```
+
+- Cada capítulo é escrito com as passagens do material mais próximas do título e do resumo; o resto do material não vai no prompt.
+- Acima de `BOOK_MAX_CHAPTER_WORDS` (2500) o texto é cortado e `truncado: true`.
+- Erros: `409 book_no_outline` (sem índice), `422` (capítulo fora de 1–25), `409 book_locked`, `429 rate_limited` (5 por hora, §8), `502`/`504`/`503` como no §14.4.
+
+### 14.6 `PATCH /api/v1/books/:id/chapters/:n` (autenticado)
+
+A edição do autor é a final. Livro público:
+
+```json
+{ "titulo": "A casa do avô Chico", "texto": "Texto corrigido…", "estado": "aprovado" }
+```
+
+- `titulo`: 1–90. `texto`: não vazio, até 2500 palavras (`422` acima disso — o texto do autor não é cortado às escondidas). `estado`: `revisto` ou `aprovado`, e só depois de o capítulo ter texto.
+- Editar o texto marca o capítulo como `revisto`.
+
+Livro privado:
+
+```json
+{
+  "cifrado": { "v": 1, "alg": "AES-GCM", "iterations": 310000, "salt": "…", "iv": "…", "ct": "…" },
+  "palavras": 180,
+  "estado": "aprovado"
+}
+```
+
+- `cifrado` é o envelope do cliente (§5 de `crypto.js`: PBKDF2 + AES-GCM) com `salt`, `iv` e `ct`; até 120 000 caracteres. `texto` ou `titulo` em claro num livro privado dão `422`.
+- `200 { "book": { … }, "chapter": { … } }`. `409 book_locked` se o livro estiver aprovado.
+
+### 14.7 `PATCH /api/v1/books/:id` (autenticado) e `DELETE /api/v1/books/:id`
+
+`PATCH` aceita `titulo`, `publico` e `estado` (`em_edicao` ou `aprovado`). Aprovar exige todos os capítulos escritos: com capítulos por escrever responde `422 book_incomplete` com `details.capitulos: [2, 3]`. Aprovado, o livro fecha: qualquer alteração responde `409 book_locked`. `200 { "book": { … } }`.
+
+`DELETE` → `204`; apaga o livro e os capítulos. `404 not_found` se não for do utilizador.
+
+### 14.8 Persistência, limites e cliente
+
+Tabelas `books` (id, user_id, categoria, titulo, publico, paginas, fontes_json, estado, privado, ficcao, criado_em, atualizado_em, aprovado_em) e `book_chapters` (book_id, numero, titulo, resumo, texto, cifrado, palavras, estado, ficcao, criado_em, atualizado_em), criadas no arranque (`applySchema`). Limites: 25 capítulos, 2500 palavras por capítulo, 50 livros por utilizador, 5 gerações por hora por utilizador (§8), 45 s de fornecedor (`BOOK_GEMINI_TIMEOUT_MS`).
+
+No cliente, o ecrã **Biblioteca** mostra as categorias em cartões e os livros do autor; o assistente de criação escolhe público, extensão e que fontes usar (memórias por etapa, pessoas, bens, Vida Digital); a vista de índice lista os capítulos; o editor por capítulo tem **Gerar**, **Regenerar** e **Guardar**; a exportação usa `print.css` para imprimir ou guardar em PDF e gera um ficheiro `.html` para guardar. Os livros privados são selados no dispositivo com a palavra-passe do envelope antes de saírem (o servidor só vê `cifrado`).
+
+*Este contrato (versão 1.4) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
