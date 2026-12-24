@@ -44,6 +44,17 @@ export const errors = {
     new ApiError(415, 'unsupported_media_type', message),
   validationError: (message = 'Dados inválidos.', fields) =>
     new ApiError(422, 'validation_error', message, fields ? { fields } : undefined),
+  vidaUnavailable: (missing) =>
+    new ApiError(
+      503,
+      'vida_unavailable',
+      'A pesquisa automática não está configurada no servidor.',
+      { missing, message: 'Faltam as chaves da pesquisa (Tavily) ou da triagem (Gemini).' },
+    ),
+  providerError: (message = 'Os serviços de pesquisa não responderam. Tenta de novo daqui a pouco.') =>
+    new ApiError(502, 'provider_error', message),
+  providerTimeout: (message = 'Os serviços de pesquisa demoraram demasiado tempo. Tenta de novo.') =>
+    new ApiError(504, 'provider_timeout', message),
   rateLimited: (retryAfterSec) =>
     new ApiError(
       429,

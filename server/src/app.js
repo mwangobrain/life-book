@@ -18,6 +18,8 @@ import * as syncRoutes from './routes/sync.js';
 import * as licenseRoutes from './routes/license.js';
 import * as adminRoutes from './routes/admin.js';
 import * as bookRoutes from './routes/book.js';
+import * as vidaRoutes from './routes/vida.js';
+import { createVidaService } from './vida/index.js';
 import { applySchema } from './schema.js';
 
 function compilePath(pattern) {
@@ -48,8 +50,9 @@ function health(ctx) {
   };
 }
 
-export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter() }) {
+export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter(), vidaProviders }) {
   applySchema(db);
+  const vida = createVidaService({ config, providers: vidaProviders });
 
   const defs = [
     ['GET', '/api/v1/health', health, { rate: 'publicRead' }],
@@ -82,6 +85,12 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
     ['DELETE', '/api/v1/book/shares/:id', bookRoutes.revokeShare, { auth: 'user' }],
     ['POST', '/api/v1/book/public/:shareId/unlock', bookRoutes.unlockShare, {}],
     ['GET', '/api/v1/book/public/:shareId/content', bookRoutes.getPublicContent, { rate: 'publicRead' }],
+
+    ['POST', '/api/v1/vida/search', vidaRoutes.createSearch, { auth: 'user', rate: 'vidaSearch' }],
+    ['GET', '/api/v1/vida/searches', vidaRoutes.listSearches, { auth: 'user' }],
+    ['GET', '/api/v1/vida/searches/:id', vidaRoutes.getSearch, { auth: 'user' }],
+    ['PATCH', '/api/v1/vida/findings/:id', vidaRoutes.patchFinding, { auth: 'user' }],
+    ['DELETE', '/api/v1/vida/searches/:id', vidaRoutes.deleteSearch, { auth: 'user' }],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({
@@ -145,6 +154,7 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
         body: {},
         ip: clientIp(req, config),
         requestId,
+        vida,
       };
       ctx.applyRate = makeRateApplier(ctx);
       if (!config.rateLimitDisabled) {
@@ -189,6 +199,7 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
       requestId,
       user: null,
       rateHeaders: {},
+      vida,
     };
     ctx.applyRate = makeRateApplier(ctx);
 

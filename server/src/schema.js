@@ -61,6 +61,33 @@ export function applySchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_activations_license ON license_activations(license_id);
 
+    CREATE TABLE IF NOT EXISTS vida_searches (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      full_name TEXT NOT NULL,
+      contexto TEXT NOT NULL DEFAULT '',
+      criada_em TEXT NOT NULL,
+      estado TEXT NOT NULL DEFAULT 'pronta' CHECK (estado IN ('pronta', 'parcial', 'vazio')),
+      resumo TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_vida_searches_user ON vida_searches(user_id, criada_em);
+
+    CREATE TABLE IF NOT EXISTS vida_findings (
+      id TEXT PRIMARY KEY,
+      search_id TEXT NOT NULL REFERENCES vida_searches(id) ON DELETE CASCADE,
+      tipo TEXT NOT NULL CHECK (tipo IN ('perfil', 'noticia', 'publicacao', 'imagem')),
+      titulo TEXT NOT NULL,
+      url TEXT NOT NULL,
+      fonte TEXT NOT NULL DEFAULT '',
+      dominio TEXT NOT NULL DEFAULT '',
+      data_publicacao TEXT NOT NULL DEFAULT '',
+      resumo TEXT NOT NULL DEFAULT '',
+      imagem_url TEXT NOT NULL DEFAULT '',
+      veredicto TEXT NOT NULL DEFAULT '' CHECK (veredicto IN ('', 'verdadeiro', 'especulacao', 'falso')),
+      marcado_em TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_vida_findings_search ON vida_findings(search_id);
+
     CREATE TABLE IF NOT EXISTS book_shares (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

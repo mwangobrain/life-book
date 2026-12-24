@@ -1,0 +1,109 @@
+// Fornecedores externos da Vida Digital: Tavily (pesquisa) e Gemini (triagem).
+// Nunca são chamados nos testes: o serviço recebe estes módulos por injeção.
+
+const TAVILY_URL = 'https://api.tavily.com/search';
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+/** Falha de um fornecedor externo, já sem detalhes internos. */
+export class ProviderError extends Error {
+  /** @param {'timeout'|'http'|'invalid'|'missing_key'} kind */
+  constructor(kind, status = 0, message = '') {
+    super(message || 'O fornecedor de pesquisa não respondeu como esperado.');
+    this.name = 'ProviderError';
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+async function fetchJson(url, { method = 'POST', headers = {}, body, timeoutMs = 15000, fetchFn = fetch }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchFn(url, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new ProviderError('http', response.status, `Resposta ${response.status} do fornecedor.`);
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new ProviderError('invalid', response.status, 'O fornecedor devolveu algo que não é JSON.');
+    }
+  } catch (error) {
+    if (error instanceof ProviderError) throw error;
+    if (error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      throw new ProviderError('timeout', 0, 'O fornecedor demorou demasiado tempo a responder.');
+    }
+    throw new ProviderError('http', 0, 'Não foi possível falar com o fornecedor.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Uma pesquisa Tavily. `includeImages` pede também fotografias com descrição.
+ * @returns {Promise<{results: object[], images: object[]}>}
+ */
+export async function tavilySearch({
+  apiKey,
+  query,
+  maxResults = 12,
+  topic = 'general',
+  includeDomains = [],
+  includeImages = false,
+  timeoutMs = 15000,
+  fetchFn = fetch,
+}) {
+  if (!apiKey) throw new ProviderError('missing_key', 0, 'Falta a chave da Tavily.');
+  const body = {
+    query,
+    max_results: maxResults,
+    search_depth: 'basic',
+    topic,
+    include_answer: false,
+    include_raw_content: false,
+    include_images: includeImages,
+    include_image_descriptions: includeImages,
+  };
+  if (includeDomains.length) body.include_domains = includeDomains;
+  const data = await fetchJson(TAVILY_URL, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: { ...body, api_key: apiKey },
+    timeoutMs,
+    fetchFn,
+  });
+  return {
+    results: Array.isArray(data.results) ? data.results : [],
+    images: Array.isArray(data.images) ? data.images : [],
+  };
+}
+
+/**
+ * Uma chamada ao Gemini que devolve o JSON pedido no `prompt`.
+ * @returns {Promise<object>}
+ */
+export async function geminiJson({ apiKey, model, prompt, timeoutMs = 25000, fetchFn = fetch }) {
+  if (!apiKey) throw new ProviderError('missing_key', 0, 'Falta a chave do Gemini.');
+  const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`;
+  const data = await fetchJson(url, {
+    headers: { 'x-goog-api-key': apiKey },
+    body: {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+    },
+    timeoutMs,
+    fetchFn,
+  });
+  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  if (!text.trim()) throw new ProviderError('invalid', 0, 'O Gemini devolveu uma resposta vazia.');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ProviderError('invalid', 0, 'O Gemini devolveu uma resposta ilegível.');
+  }
+}

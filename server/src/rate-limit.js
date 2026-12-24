@@ -48,6 +48,8 @@ export const RATE_RULES = {
   licenseVerify: { limit: 20, windowMs: 15 * 60 * 1000, scope: 'ip' },
   licenseVerifyCode: { limit: 10, windowMs: 15 * 60 * 1000, scope: 'license' },
   bookUnlock: { limit: 5, windowMs: 5 * 60 * 1000, scope: 'ip+share' },
+  // Cada pesquisa gasta quatro chamadas à Tavily e uma ao Gemini.
+  vidaSearch: { limit: 6, windowMs: 15 * 60 * 1000, scope: 'user' },
   authed: { limit: 300, windowMs: 60 * 1000, scope: 'user' },
   authedIp: { limit: 600, windowMs: 60 * 1000, scope: 'ip' },
   publicRead: { limit: 120, windowMs: 60 * 1000, scope: 'ip' },

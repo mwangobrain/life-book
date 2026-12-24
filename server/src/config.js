@@ -53,6 +53,13 @@ export function loadConfig(env = process.env) {
     licensePrivateKeyPath:
       env.LICENSE_PRIVATE_KEY_PATH || path.join(dataDir, 'keys', 'license-ed25519-private.pem'),
     licenseKeyId: env.LICENSE_KEY_ID || 'lv2-lic-2026-01',
+    // Vida Digital: pesquisa (Tavily) e triagem (Gemini). Sem chaves, a rota responde 503.
+    tavilyApiKey: env.TAVILY_API_KEY || '',
+    geminiApiKey: env.GEMINI_API_KEY || '',
+    geminiModel: env.GEMINI_MODEL || 'gemini-2.5-flash',
+    vidaTavilyTimeoutMs: intOr(env.VIDA_TAVILY_TIMEOUT_MS, 15000),
+    vidaGeminiTimeoutMs: intOr(env.VIDA_GEMINI_TIMEOUT_MS, 25000),
+    vidaMaxFindings: intOr(env.VIDA_MAX_FINDINGS, 60),
     appVersion: '2.0.0',
     apiVersion: 'v1',
   };
