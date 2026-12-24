@@ -27,7 +27,7 @@ docker compose logs -f server
 - **Sync E2E** (`/api/v1/sync/*`): o servidor guarda apenas um **blob opaco versionado** (AES-256-GCM cifrado no cliente). `PUT` com `baseVersion` obsoleta devolve `409 version_conflict` com `currentVersion`. Tombsones e fusão registo a registo vivem **dentro** do payload cifrado — o servidor não os interpreta. A BD só contém ciphertext, IV, salt, KDF e metadados.
 - **Licenças Ed25519** (`/api/v1/license/*`, `/api/v1/admin/licenses*`): códigos assinados `LV2.<payload_b64url>.<assinatura_b64url>`; chave pública em `GET /api/v1/license/public-key` para verificação **offline** no cliente. Ativação por dispositivo, limite de dispositivos, revogação e expiração. **A licença nunca tranca funcionalidades locais.**
 - **Livro Web público** (`/api/v1/book/*`, `/book/:shareId`): partilhas read-only com credenciais temporárias (username + password em argon2id), expiração, limite de aberturas, revogação imediata, página HTML do leitor com CSP, `noindex`, `user-select:none` e bloqueio de impressão (dissuasão, não proteção contra captura de ecrã).
-- **Vida Digital** (`/api/v1/vida/*`): pesquisa do nome em quatro frentes com **Tavily**, triagem e resumo com **Gemini**, achados guardados em `vida_searches`/`vida_findings` e marcação verdadeiro/especulação/falso por achado. Sem `TAVILY_API_KEY` + `GEMINI_API_KEY` responde `503 vida_unavailable` e nunca inventa resultados. Os testes usam fornecedores falsos injetados (`vidaProviders` em `buildServer`) — zero chamadas reais.
+- **Vida Digital** (`/api/v1/vida/*`): pesquisa do nome em quatro frentes com **Tavily**, triagem e resumo com **Gemini**, achados guardados em `vida_searches`/`vida_findings` e marcação verdadeiro/especulação/falso por achado (§12). Fontes próprias (§13): links (Tavily `/extract`), PDF/DOCX/TXT (`pdf-parse`, `mammoth`) e texto colado viram uma **proposta** de título, narrativa, factos e etapa; só uma fonte **aprovada** cria memória. Sem `TAVILY_API_KEY` + `GEMINI_API_KEY` responde `503 vida_unavailable` e nunca inventa resultados. Os testes usam fornecedores falsos injetados (`vidaProviders` em `buildServer`) — zero chamadas reais.
 - **Rate limiting** em memória por IP/email/partilha/utilizador, CORS por lista, cabeçalhos de segurança, limite de corpo 10 MiB.
 
 Contrato normativo: [`../docs/api-contract.md`](../docs/api-contract.md) (v1.1).
@@ -41,7 +41,7 @@ Contrato normativo: [`../docs/api-contract.md`](../docs/api-contract.md) (v1.1).
 
 ## Variáveis de ambiente
 
-Ver `.env.example`. Principais: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH`, `JWT_SECRET` (≥32), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `LICENSE_PRIVATE_KEY`/`LICENSE_PRIVATE_KEY_PATH`, `LICENSE_KEY_ID`, `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (testes), e para a Vida Digital `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`.
+Ver `.env.example`. Principais: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH`, `JWT_SECRET` (≥32), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `LICENSE_PRIVATE_KEY`/`LICENSE_PRIVATE_KEY_PATH`, `LICENSE_KEY_ID`, `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (testes), e para a Vida Digital `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`.
 
 ### Chaves da Vida Digital (Render)
 
@@ -53,13 +53,14 @@ No painel do serviço da API: **Environment** → *Add Environment Variable* →
 server/
   src/server.js        arranque HTTP + bootstrap admin
   src/app.js           router, auth, rate limiting, erros
-  src/routes/          auth, sync, license, admin, book
+  src/routes/          auth, sync, license, admin, book, vida, vida-sources
+  src/vida/            pesquisa (Tavily/Gemini), fontes próprias e documentos
   src/license.js       Ed25519 (emitir/verificar código)
   src/crypto.js        argon2id, JWT HS256, helpers
   src/schema.js        esquema SQL idempotente
   src/rate-limit.js    janela deslizante em memória
   scripts/create-admin.js
-  test/                21 testes de integração (node:test)
+  test/                37 testes de integração (node:test)
   Dockerfile
 ```
 

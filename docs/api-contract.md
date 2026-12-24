@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.2 (rev. 2026-12-24: §12 Vida Digital — pesquisa com Tavily, triagem com Gemini, achados e marcações) · **API version:** `v1` · **Data:** 2026-12-24
+> **Versão do contrato:** 1.3 (rev. 2026-12-24: §13 Vida Digital — fontes próprias, extração e proposta de narrativa) · **API version:** `v1` · **Data:** 2026-12-24
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), Livro Web público (browser), painel de administração.
@@ -57,11 +57,13 @@ Este documento é normativo para a integração do sync no cliente. O servidor *
 | 405 | `method_not_allowed` | Método HTTP não suportado nesta rota |
 | 409 | `version_conflict` | `PUT /sync/snapshot` com `baseVersion` diferente da versão atual |
 | 409 | `device_limit_reached` | Licença já atingiu `maxDevices` (ou já está noutro dispositivo) |
+| 409 | `source_locked` | A fonte própria já foi aprovada ou rejeitada e não se altera |
 | 410 | `license_expired` | Licença expirada |
 | 410 | `share_expired` | Credencial do Livro Web expirou ou foi revogada |
 | 413 | `payload_too_large` | Corpo acima de `MAX_BODY_BYTES`, ou `ciphertext` acima de 8 MiB |
 | 415 | `unsupported_media_type` | `Content-Type` diferente de `application/json` em pedidos com corpo |
 | 422 | `validation_error` | Campos presentes mas com valores não aceites (tamanho, formato) — `details.fields` lista os campos |
+| 422 | `source_extraction_failed` | A página ou o documento não deu texto legível (ex.: início de sessão, PDF digitalizado); a mensagem indica a alternativa de colar o texto à mão |
 | 429 | `rate_limited` | Limite de pedidos excedido; resposta inclui `Retry-After: <segundos>` |
 | 500 | `internal_error` | Erro inesperado do servidor (sem detalhes internos no corpo) |
 | 502 | `provider_error` | Nenhuma das pesquisas externas da Vida Digital respondeu |
@@ -491,6 +493,7 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /license/verify` | 20 / 15 min / IP; 10 / 15 min / código de licença |
 | `POST /book/public/:id/unlock` | 5 / 5 min / IP + partilha |
 | `POST /vida/search` | 6 / 15 min / utilizador (cada pesquisa gasta 4 chamadas à Tavily e 1 ao Gemini) |
+| `POST /vida/sources` | 10 / 60 min / utilizador (cada fonte gasta 1 extração e 1 proposta) |
 | Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
 | Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
 
@@ -516,7 +519,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`.
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`.
 
 ---
 
@@ -608,4 +611,148 @@ As contagens por veredicto vêm do servidor; o cliente pode recalculá-las a par
 
 Tabelas `vida_searches` (id, user_id, full_name, contexto, criada_em, estado, resumo) e `vida_findings` (id, search_id, tipo, titulo, url, fonte, dominio, data_publicacao, resumo, imagem_url, veredicto, marcado_em), criadas no arranque (`applySchema`). A pesquisa guardada no servidor é texto simples (não passa pela cifra do sync): é conteúdo público da internet, não memória do livro. No cliente, os mesmos achados são guardados no IndexedDB (coleções `vidaSearches` e `vidaFindings`) e viajam no snapshot cifrado do §4.
 
-*Este contrato (versão 1.2) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+---
+
+## 13. Vida Digital — fontes próprias
+
+Segunda fase do módulo §2.11/T7. Além da pesquisa automática (§12), o utilizador acrescenta fontes suas e o sistema transforma-as numa proposta de narrativa. **Nada entra na história sem aprovação explícita.**
+
+**Três formas e o texto colado.**
+
+| `tipo` | Entrada | Extração |
+|---|---|---|
+| `perfil` | link público de perfil social | Tavily `/extract` |
+| `artigo` | link de artigo de autoria | Tavily `/extract` |
+| `documento` | upload de PDF, DOCX ou TXT (imagens ficam para depois) | `pdf-parse` / `mammoth` / UTF-8 |
+| `texto` | texto colado à mão | nenhuma (é já o texto) |
+
+O texto colado existe também como alternativa quando a extração falha: uma página atrás de início de sessão (Facebook/Instagram/LinkedIn privados, por exemplo) é recusada com `422 source_extraction_failed` e uma mensagem que indica copiar o texto e colá-lo à mão. Uma página que devolva menos de 200 caracteres é tratada como ilegível.
+
+**Proposta.** Para cada fonte o Gemini propõe `titulo`, `narrativa` (4 a 8 frases, primeira pessoa, pt-PT, só com o que o texto sustenta), `factos` (`datas`, `pessoas`, `lugares`, `temas`) e `etapa` (`infantil`, `adolescente`, `juventude`, `adulto`, `maturidade`). Estados: `proposta` → `aprovada` | `rejeitada`. O utilizador pode corrigir título, narrativa, factos e etapa enquanto a fonte está `proposta`; **a versão dele é a final e o servidor não a reescreve**. Aprovar cria uma memória normal do livro, com `source` igual ao URL ou ao nome do documento; rejeitar arquiva a fonte fora da história.
+
+**Limites.** Só `http(s)`; 10 MB por documento (`VIDA_MAX_DOCUMENT_BYTES`); 200 000 caracteres extraídos (`VIDA_MAX_SOURCE_CHARS`, o excesso é cortado); 10 fontes por hora por utilizador (§8); 20 s de extração (`VIDA_EXTRACT_TIMEOUT_MS`) e 25 s de proposta (`VIDA_GEMINI_TIMEOUT_MS`). O texto extraído é guardado no servidor (texto simples, uma linha por fonte) **só** para esta funcionalidade, **só** é enviado ao Gemini para gerar a proposta, e é apagado quando a fonte é apagada. Os documentos nunca são guardados: extrai-se o texto e o ficheiro é descartado.
+
+**Chaves.** As mesmas do §12: `TAVILY_API_KEY` (só para links) e `GEMINI_API_KEY`. Sem elas a rota responde `503 vida_unavailable` com `details.missing`. A falha do Gemini **não grava fonte nenhuma** — o pedido responde `502 provider_error` (ou `504 provider_timeout`) e o utilizador tenta outra vez.
+
+**Corpo do pedido de criação.** Esta rota aceita um corpo até ~13,4 MiB (o base64 de um documento de 10 MiB), mesmo com `MAX_BODY_BYTES` a 10 MiB nas restantes rotas. O documento viaja em base64 no campo `conteudo`; `mime` pode vir vazio e o formato é então decidido pela extensão de `nome`.
+
+### 13.1 `POST /api/v1/vida/sources` (autenticado)
+
+Link:
+
+```json
+{ "tipo": "artigo", "url": "https://revista.exemplo.ao/ana-silva-2019" }
+```
+
+Documento:
+
+```json
+{ "tipo": "documento", "nome": "memorias.pdf", "mime": "application/pdf", "conteudo": "<base64>" }
+```
+
+Texto colado:
+
+```json
+{ "tipo": "texto", "nome": "Notas antigas", "texto": "Texto com pelo menos 40 caracteres…" }
+```
+
+- `tipo`: `perfil` | `artigo` | `documento` | `texto`. `url`: 1–2048 caracteres, só `http(s)`. `nome`: até 200. `texto`: 1–200 000. `conteudo`: base64 até 10 MiB.
+
+`201`:
+
+```json
+{
+  "source": {
+    "id": "vsr_…",
+    "tipo": "artigo",
+    "titulo": "O primeiro artigo publicado",
+    "url": "https://revista.exemplo.ao/ana-silva-2019",
+    "nome": "",
+    "mime": "",
+    "estado": "proposta",
+    "etapa": "juventude",
+    "narrativa": "Publiquei o meu primeiro artigo em 2019…",
+    "factos": {
+      "datas": ["2019-05-01"],
+      "pessoas": ["Ana Silva"],
+      "lugares": ["Luanda"],
+      "temas": ["arquitectura"]
+    },
+    "caracteres": 4200,
+    "preview": "A Ana publicou…",
+    "criadaEm": "2026-12-24T22:00:00.000Z",
+    "atualizadaEm": "2026-12-24T22:00:00.000Z",
+    "aprovadaEm": ""
+  }
+}
+```
+
+- `preview` são os primeiros 280 caracteres do texto; o texto completo só sai no detalhe (`13.3`).
+- Erros: `422 validation_error`, `422 source_extraction_failed` (com a alternativa de colar), `413 payload_too_large` (documento acima de 10 MiB), `503 vida_unavailable`, `502 provider_error`, `504 provider_timeout`, `429 rate_limited`.
+
+### 13.2 `GET /api/v1/vida/sources` (autenticado)
+
+`200`: `{ "sources": [ … ] }` — as 50 fontes mais recentes do utilizador, cada uma no formato acima (sem `texto`).
+
+### 13.3 `GET /api/v1/vida/sources/:id` (autenticado)
+
+`200`: `{ "source": { … , "texto": "…" } }`. `404 not_found` se a fonte não existir ou for de outro utilizador.
+
+### 13.4 `PATCH /api/v1/vida/sources/:id` (autenticado)
+
+Só enquanto `estado` é `proposta`. Campos todos opcionais, mas se vierem têm de ser válidos:
+
+```json
+{
+  "titulo": "O recorte do jornal",
+  "narrativa": "Corrigi esta memória à mão…",
+  "etapa": "juventude",
+  "factos": { "datas": ["2019-05-01"], "pessoas": ["Ana Silva", "Tio Zé"], "lugares": ["Luanda"], "temas": [] }
+}
+```
+
+- `titulo`: 1–200. `narrativa`: 40–20 000. `etapa`: uma das cinco. `factos`: listas de textos (até 20 por lista, sem duplicados).
+
+`200`: `{ "source": { … } }`. `409 source_locked` se a fonte já foi aprovada ou rejeitada. `422 validation_error` para valores inválidos.
+
+### 13.5 `POST /api/v1/vida/sources/:id/approve` (autenticado)
+
+Sem corpo. Marca a fonte `aprovada` e devolve a memória que o cliente grava no livro:
+
+`200`:
+
+```json
+{
+  "source": { "…": "…", "estado": "aprovada", "aprovadaEm": "2026-12-24T22:05:00.000Z" },
+  "memoria": {
+    "id": "m_vsr_…",
+    "stage": "juventude",
+    "title": "O recorte do jornal",
+    "narrative": "Corrigi esta memória à mão…",
+    "people": "Ana Silva, Tio Zé",
+    "place": "Luanda",
+    "bens": "",
+    "emotions": [],
+    "date": "2019-05-01T00:00:00.000Z",
+    "source": "https://revista.exemplo.ao/ana-silva-2019"
+  }
+}
+```
+
+- `id` deriva da fonte (`m_<id>`): aprovar outra vez ou em dois dispositivos grava a mesma memória, nunca duplica.
+- `date` é a primeira data dos factos que se consiga ler; sem datas, é a data de criação da fonte. `source` é o URL ou, nos documentos e no texto colado, o `nome`.
+- `409 source_locked` se a fonte já foi decidida. `404 not_found` se não existir ou for de outro utilizador.
+
+### 13.6 `POST /api/v1/vida/sources/:id/reject` (autenticado)
+
+Sem corpo. Marca `rejeitada`; a fonte fica arquivada e **não** cria memória. `200`: `{ "source": { … } }`. `409 source_locked` se já foi decidida.
+
+### 13.7 `DELETE /api/v1/vida/sources/:id` (autenticado)
+
+`204` sem corpo; o texto guardado é apagado com a linha. `404 not_found` se não existir ou for de outro utilizador. Uma memória já criada por aprovação **não** é apagada por isto — vive no livro, como qualquer memória.
+
+### 13.8 Persistência
+
+Tabela `vida_sources` (id, user_id, tipo, titulo, url, nome, mime, texto, caracteres, estado, etapa, narrativa, factos_json, criada_em, atualizada_em, aprovada_em), criada no arranque (`applySchema`). No cliente não há coleção nova: a lista vem sempre do servidor (esta funcionalidade precisa dele para extrair e propor) e a memória aprovada entra na coleção `memories`, que viaja no snapshot cifrado do §4.
+
+*Este contrato (versão 1.3) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

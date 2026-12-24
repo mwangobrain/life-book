@@ -173,9 +173,12 @@ apenas com servidor, desktop, contrato e documentação.
 - **Portátil**: dados no perfil do utilizador, não portáveis sem export/import.
 - **IIFE ficheiro único**: sem PWA e sem sync (CORS em `file://`), IndexedDB instável em `file://`.
 - **Rate limiting em memória** (reinicia com o processo; multi-instância exigiria Redis).
-- **Vida Digital**: a pesquisa automática do nome está feita (Tavily + Gemini, contrato §12), mas **só funciona
-  com `TAVILY_API_KEY` e `GEMINI_API_KEY`** no servidor e a conta ligada na app; sem elas a rota responde `503`
-  e a app diz o que falta. Cada pesquisa gasta chamadas pagas aos dois fornecedores (6 por 15 min por utilizador).
+- **Vida Digital**: a pesquisa automática do nome (Tavily + Gemini, contrato §12) e as fontes próprias
+  (links, PDF/DOCX/TXT e texto colado, com proposta de narrativa validada pelo utilizador, contrato §13)
+  **só funcionam com `TAVILY_API_KEY` e `GEMINI_API_KEY`** no servidor e a conta ligada na app; sem elas as
+  rotas respondem `503` e a app diz o que falta. Cada pesquisa gasta quatro chamadas à Tavily e uma ao Gemini
+  (6 por 15 min por utilizador); cada fonte gasta uma extração e uma proposta (10 por hora por utilizador).
+  As páginas atrás de início de sessão não são lidas: a app pede para colar o texto à mão.
 - **Pagamento automático**, UI multi-perfil (T3), contas de colaborador com scope (fase 3), Android/APK, OCR/IA
   e PDF nativo ficam fora do v2.
 - **Envelope selado**: a palavra-passe perdida é irrecuperável (não há chave de recuperação); entregar por fora.
@@ -195,5 +198,6 @@ apenas com servidor, desktop, contrato e documentação.
 | Licença | `GET /api/v1/license/public-key`, `POST /api/v1/license/verify` |
 | Admin licenças | `GET/POST /api/v1/admin/licenses`, `GET/PATCH/DELETE /api/v1/admin/licenses/:id`, `POST …/reissue-code`, `DELETE …/activations/:deviceId`, `GET /api/v1/admin/stats` |
 | Livro Web | `GET/POST /api/v1/book/shares`, `PATCH/DELETE /api/v1/book/shares/:id`, `POST /api/v1/book/public/:id/unlock`, `GET /api/v1/book/public/:id/content`, `GET /book/:id` (HTML) |
+| Vida Digital | `POST /api/v1/vida/search`, `GET /api/v1/vida/searches`, `GET/DELETE /api/v1/vida/searches/:id`, `PATCH /api/v1/vida/findings/:id` (§12); `GET/POST /api/v1/vida/sources`, `GET/PATCH/DELETE /api/v1/vida/sources/:id`, `POST …/approve`, `POST …/reject`, `GET …/:id` (§13) |
 
 Contrato completo, códigos de erro e regras de validação: [`docs/api-contract.md`](docs/api-contract.md).
