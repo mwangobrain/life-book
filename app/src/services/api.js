@@ -170,6 +170,13 @@ export function createApi({
         body,
         timeoutMs: 120000,
       }),
+    // Melhorar: a IA reescreve a partir do que o autor escreve. Não grava nada.
+    booksImproveChapter: (id, numero, body = {}) =>
+      authed(`/books/${encodeURIComponent(id)}/chapters/${numero}/improve`, {
+        method: 'POST',
+        body,
+        timeoutMs: 120000,
+      }),
     updateBook: (id, body) => authed(`/books/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
     updateBookChapter: (id, numero, body) =>
       authed(`/books/${encodeURIComponent(id)}/chapters/${numero}`, { method: 'PATCH', body }),

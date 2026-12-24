@@ -18,6 +18,8 @@ export const ESTADOS_CAPITULO = Object.freeze({
 
 export const MAX_CAPITULOS = 25;
 export const MAX_PALAVRAS = 2500;
+/** Caracteres da instrução do "Melhorar" (contrato §14.6). */
+export const MAX_INSTRUCAO = 600;
 export const MIN_PAGINAS = 10;
 export const MAX_PAGINAS = 400;
 

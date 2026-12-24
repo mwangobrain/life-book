@@ -21,6 +21,7 @@ import {
   ESTADOS_LIVRO,
   ETAPAS,
   MAX_FOTOS_CAPITULO,
+  MAX_INSTRUCAO,
   MAX_LADO_FOTO,
   MAX_PALAVRAS,
   aadDoCapitulo,
@@ -70,7 +71,7 @@ function explicar(error) {
       return 'O serviço de escrita não respondeu como esperado. Tenta outra vez daqui a pouco.';
     }
     if (error.status === 429) {
-      return 'Já geraste 5 vezes nesta hora. Espera um pouco antes de gerar mais.';
+      return 'Já pediste 5 escritas nesta hora (índices, capítulos ou melhorias). Espera um pouco antes de mais.';
     }
     if (error.status === 422 && error.details && error.details.fields) {
       return Object.values(error.details.fields).join(' ');
@@ -107,6 +108,9 @@ export function render(ctx) {
   let livro = null;
   let capitulos = [];
   let aberto = null; // { numero, titulo, resumo, texto } desbloqueado nesta sessão
+  // "Melhorar": o que o autor escreveu e o texto de antes, para poder descartar.
+  let pedidoMelhoria = '';
+  let antesDaMelhoria = null; // { numero, aberto } — volta aqui ao descartar
   let ocupado = '';
   // Títulos do índice de um livro privado: só existem nesta sessão (o servidor não os guarda).
   let indicePrivado = [];
@@ -264,6 +268,8 @@ export function render(ctx) {
     livro = dados.book;
     capitulos = dados.chapters;
     aberto = null;
+    antesDaMelhoria = null;
+    pedidoMelhoria = '';
     await carregarAlbum();
     tela = { nome: 'livro' };
     pintar();
@@ -320,6 +326,8 @@ export function render(ctx) {
   async function gerarCapitulo(numero) {
     const capitulo = capitulos.find((c) => c.numero === numero);
     const anterior = aberto && aberto.numero === numero - 1 ? aberto.texto : '';
+    antesDaMelhoria = null;
+    pedidoMelhoria = '';
     try {
       ocupado = `A escrever o capítulo ${numero}… pode levar até um minuto.`;
       pintar();
@@ -346,6 +354,68 @@ export function render(ctx) {
         livro.privado
           ? 'Capítulo escrito. Sela-o para o guardar: o servidor não fica com o texto.'
           : 'Capítulo escrito. Revê, corrige e guarda.',
+      );
+    } catch (error) {
+      toast(explicar(error), 'error');
+    }
+    ocupado = '';
+    pintar();
+  }
+
+  /**
+   * Melhorar: a IA reescreve a partir do que o autor escreve (§14.6).
+   * O texto do editor vai como rascunho quando existe; o resultado substitui o
+   * editor mas não é guardado — o autor guarda ou descarta.
+   */
+  async function melhorarCapitulo(numero, instrucao, textoDoEditor) {
+    const capitulo = capitulos.find((c) => c.numero === numero);
+    const pedido = String(instrucao || '').slice(0, MAX_INSTRUCAO);
+    const editor = String(textoDoEditor || '').trim();
+    if (!pedido.trim() && !editor) {
+      toast('Escreve o que queres melhorar, ou o texto do capítulo a reescrever.', 'error');
+      return;
+    }
+    // O que está no editor passa a ser o texto aberto: um erro não apaga o que o autor escreveu.
+    const antes = {
+      numero,
+      titulo:
+        (aberto && aberto.numero === numero && aberto.titulo) ||
+        (capitulo && capitulo.titulo) ||
+        tituloEmMemoria(numero),
+      resumo:
+        (aberto && aberto.numero === numero && aberto.resumo) ||
+        (capitulo && capitulo.resumo) ||
+        resumoEmMemoria(numero),
+      texto: String(textoDoEditor || ''),
+    };
+    aberto = antes;
+    try {
+      ocupado = `A melhorar o capítulo ${numero}… pode levar até um minuto.`;
+      pintar();
+      const material = materialDoAcervo(ctx.repo, {
+        fontes: livro.fontes,
+        etapas: livro.etapas,
+      });
+      const dados = await api().booksImproveChapter(livro.id, numero, {
+        instrucao: pedido.trim(),
+        rascunho: editor,
+        material,
+        titulo: capitulo && !capitulo.titulo ? tituloEmMemoria(numero) : undefined,
+        resumo: capitulo && !capitulo.resumo ? resumoEmMemoria(numero) : undefined,
+      });
+      aberto = {
+        numero,
+        titulo: dados.chapter.titulo || antes.titulo,
+        resumo: dados.chapter.resumo || antes.resumo,
+        texto: dados.chapter.texto,
+      };
+      antesDaMelhoria = { numero, aberto: antes };
+      pedidoMelhoria = '';
+      tela = { nome: 'capitulo', numero };
+      toast(
+        dados.chapter.truncado
+          ? `Texto reescrito e cortado no limite de ${MAX_PALAVRAS} palavras. Ainda não está guardado.`
+          : 'Texto reescrito a partir do que escreveste. Ainda não está guardado: guarda para o manter, ou descarta.',
       );
     } catch (error) {
       toast(explicar(error), 'error');
@@ -422,6 +492,7 @@ export function render(ctx) {
       livro = dados.book;
       capitulos = capitulos.map((c) => (c.numero === numero ? { ...c, ...dados.chapter } : c));
       aberto = { numero, titulo, resumo, texto: corpo };
+      antesDaMelhoria = null;
       toast('Capítulo selado e guardado. O servidor só tem a cifra.');
     } else {
       const dados = await api().updateBookChapter(livro.id, numero, {
@@ -431,6 +502,7 @@ export function render(ctx) {
       livro = dados.book;
       capitulos = capitulos.map((c) => (c.numero === numero ? { ...c, ...dados.chapter } : c));
       aberto = { numero, titulo: dados.chapter.titulo, resumo: dados.chapter.resumo, texto: corpo };
+      antesDaMelhoria = null;
       toast('Capítulo guardado. A tua versão é a final.');
     }
     return true;
@@ -1144,6 +1216,18 @@ export function render(ctx) {
     });
     conta.textContent = `${contarPalavras(texto)} palavras`;
     const selado = livro.privado && capitulo.temTexto && !destaVez;
+    // O que o autor escreveu para melhorar e a versão melhorada por guardar.
+    const instrucaoDeMelhoria = field('O que queres melhorar?', {
+      name: 'instrucao',
+      value: pedidoMelhoria,
+      maxlength: MAX_INSTRUCAO,
+      placeholder: 'Ex.: conta a chegada em tom de conversa, ou junta estes factos…',
+      hint: `Até ${MAX_INSTRUCAO} caracteres. A IA reescreve a partir do texto do editor; sem pedido, diz só o que falta.`,
+      oninput: (event) => {
+        pedidoMelhoria = event.target.value;
+      },
+    });
+    const melhorado = Boolean(antesDaMelhoria && antesDaMelhoria.numero === numero);
 
     return [
       pageHead(`Capítulo ${numero}`, nomeDoCapitulo(capitulo)),
@@ -1174,6 +1258,17 @@ export function render(ctx) {
             )
           : campo,
         conta,
+        melhorado &&
+          h(
+            'div.warning',
+            {},
+            h(
+              'p',
+              {},
+              'Esta versão melhorada ainda não está guardada. Guarda para a manter; descarta para voltares ao texto de antes.',
+            ),
+          ),
+        !selado && instrucaoDeMelhoria,
         h(
           'div.actions',
           {},
@@ -1184,6 +1279,17 @@ export function render(ctx) {
           !selado &&
             capitulo.estado !== 'vazio' &&
             button('Regenerar', () => gerarCapitulo(numero), { kind: 'quiet' }),
+          !selado &&
+            button(
+              'Melhorar',
+              () =>
+                melhorarCapitulo(
+                  numero,
+                  instrucaoDeMelhoria.querySelector('input').value,
+                  campo.value,
+                ),
+              { kind: 'quiet' },
+            ),
           livro.privado &&
             selado &&
             button('Abrir com a palavra-passe', () => abrirCapitulo(numero)),
@@ -1199,6 +1305,16 @@ export function render(ctx) {
                 }
               },
               { kind: 'primary' },
+            ),
+          melhorado &&
+            button(
+              'Descartar',
+              () => {
+                aberto = antesDaMelhoria.aberto;
+                antesDaMelhoria = null;
+                pintar();
+              },
+              { kind: 'quiet' },
             ),
           !livro.privado &&
             !selado &&
