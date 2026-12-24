@@ -21,6 +21,7 @@ vi.mock('../../src/core/crypto.js', () => ({
 }));
 
 import { render } from '../../src/features/biblioteca.js';
+import { ApiError } from '../../src/services/api.js';
 import { toast } from '../../src/ui/feedback.js';
 import { sealText } from '../../src/core/crypto.js';
 
@@ -91,6 +92,9 @@ const capitulo = (numero, over = {}) => ({
 const TEXTO_GERADO =
   'A casa tinha um quintal comprido e um poço ao fundo. Aprendi ali a ler o mundo.';
 
+const TEXTO_MELHORADO =
+  'A casa do quintal era o mundo inteiro: o poço ao fundo, a mãe à porta, as tardes compridas.';
+
 function contexto({ api, store = {} } = {}) {
   const guardado = {
     memories: [
@@ -148,6 +152,19 @@ function apiFalsa(over = {}) {
         guardado: true,
         truncado: false,
       },
+    })),
+    booksImproveChapter: vi.fn(async (id, numero, body) => ({
+      book: livro({ estado: 'em_edicao' }),
+      chapter: {
+        ...capitulo(numero),
+        texto: TEXTO_MELHORADO,
+        palavras: 17,
+        estado: 'gerado',
+        temTexto: true,
+        guardado: false,
+        truncado: false,
+      },
+      usado: { rascunho: Boolean(body.rascunho), instrucao: Boolean(body.instrucao) },
     })),
     updateBookChapter: vi.fn(async (id, numero, body) => ({
       book: livro({ estado: 'em_edicao' }),
@@ -309,6 +326,135 @@ describe('Biblioteca: índice e editor por capítulo', () => {
     aprovar.click();
     await esperar();
     expect(api.updateBook).toHaveBeenCalledWith('bkv_1', { estado: 'aprovado' });
+  });
+});
+
+describe('Biblioteca: Melhorar o capítulo', () => {
+  it('envia o texto do editor como rascunho e põe o resultado no editor sem guardar', async () => {
+    const api = apiFalsa();
+    const node = await montar(contexto({ api }));
+    botao(node, 'Abrir').click();
+    await esperar();
+    botao(node, 'Escrever').click();
+    await esperar();
+
+    const campo = node.querySelector('textarea');
+    campo.value = 'Cheguei a Luanda com uma mala de cartão.';
+    campo.dispatchEvent(new Event('input'));
+    const pedido = botao(node, 'Melhorar')
+      .closest('.editor-capítulo')
+      .querySelector('[name="instrucao"]');
+    expect(pedido).toBeTruthy();
+    pedido.value = 'Conta a chegada em tom de conversa.';
+    botao(node, 'Melhorar').click();
+    await esperar();
+
+    expect(api.booksImproveChapter).toHaveBeenCalledWith(
+      'bkv_1',
+      1,
+      expect.objectContaining({
+        instrucao: 'Conta a chegada em tom de conversa.',
+        rascunho: 'Cheguei a Luanda com uma mala de cartão.',
+        material: expect.any(Object),
+      }),
+    );
+    // O resultado está no editor, com a contagem e o aviso de que não está guardado.
+    expect(node.querySelector('textarea').value).toBe(TEXTO_MELHORADO);
+    expect(node.textContent).toContain('19 palavras');
+    expect(node.textContent).toContain('ainda não está guardada');
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('Ainda não está guardado'));
+
+    // Guardar depois grava o texto melhorado.
+    botao(node, 'Guardar').click();
+    await esperar();
+    expect(api.updateBookChapter).toHaveBeenCalledWith('bkv_1', 1, {
+      texto: TEXTO_MELHORADO,
+      estado: 'revisto',
+    });
+    expect(node.textContent).not.toContain('ainda não está guardada');
+  });
+
+  it('o campo é opcional: sem texto no editor vai só a instrução', async () => {
+    const api = apiFalsa();
+    const node = await montar(contexto({ api }));
+    botao(node, 'Abrir').click();
+    await esperar();
+    botao(node, 'Escrever').click();
+    await esperar();
+
+    const pedido = node.querySelector('[name="instrucao"]');
+    pedido.value = 'Junta a chegada a Luanda a este capítulo.';
+    botao(node, 'Melhorar').click();
+    await esperar();
+
+    expect(api.booksImproveChapter).toHaveBeenCalledWith(
+      'bkv_1',
+      1,
+      expect.objectContaining({
+        instrucao: 'Junta a chegada a Luanda a este capítulo.',
+        rascunho: '',
+      }),
+    );
+    expect(node.querySelector('textarea').value).toBe(TEXTO_MELHORADO);
+  });
+
+  it('sem pedido e sem texto não chama o servidor', async () => {
+    const api = apiFalsa();
+    const node = await montar(contexto({ api }));
+    botao(node, 'Abrir').click();
+    await esperar();
+    botao(node, 'Escrever').click();
+    await esperar();
+    botao(node, 'Melhorar').click();
+    await esperar();
+    expect(api.booksImproveChapter).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('o que queres melhorar'), 'error');
+  });
+
+  it('o erro do servidor aparece e o texto do editor fica como estava', async () => {
+    const api = apiFalsa({
+      booksImproveChapter: vi.fn(async () => {
+        throw new ApiError(422, 'validation_error', 'Dados inválidos.', {
+          fields: { instrucao: 'Até 600 caracteres.' },
+        });
+      }),
+    });
+    const node = await montar(contexto({ api }));
+    botao(node, 'Abrir').click();
+    await esperar();
+    botao(node, 'Escrever').click();
+    await esperar();
+    const campo = node.querySelector('textarea');
+    campo.value = 'O que escrevi continua aqui.';
+    node.querySelector('[name="instrucao"]').value = 'Mais detalhe.';
+    botao(node, 'Melhorar').click();
+    await esperar();
+
+    expect(toast).toHaveBeenCalledWith('Até 600 caracteres.', 'error');
+    expect(node.querySelector('textarea').value).toBe('O que escrevi continua aqui.');
+    expect(node.textContent).not.toContain('ainda não está guardada');
+  });
+
+  it('descartar volta ao texto de antes da melhoria', async () => {
+    const api = apiFalsa();
+    const node = await montar(contexto({ api }));
+    botao(node, 'Abrir').click();
+    await esperar();
+    botao(node, 'Escrever').click();
+    await esperar();
+    const campo = node.querySelector('textarea');
+    campo.value = 'Texto de antes.';
+    campo.dispatchEvent(new Event('input'));
+    node.querySelector('[name="instrucao"]').value = 'Torna-o mais quente.';
+    botao(node, 'Melhorar').click();
+    await esperar();
+    expect(node.querySelector('textarea').value).toBe(TEXTO_MELHORADO);
+
+    botao(node, 'Descartar').click();
+    await esperar();
+    expect(node.querySelector('textarea').value).toBe('Texto de antes.');
+    expect(node.textContent).not.toContain('ainda não está guardada');
+    expect(api.updateBookChapter).not.toHaveBeenCalled();
   });
 });
 
