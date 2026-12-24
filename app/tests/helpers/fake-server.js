@@ -1,0 +1,146 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
+
+/** Servidor em memória com as rotas de auth, sync, licença e partilhas do contrato v1. */
+
+const now = () => new Date().toISOString();
+
+export function createFakeServer({ url = 'https://api.exemplo.ao/book/' } = {}) {
+  const users = new Map();
+  const access = new Map();
+  const refresh = new Map();
+  const shares = [];
+  let counter = 0;
+  const server = { down: false, puts: [], beforePut: null, users, shares, access };
+
+  const keys = generateKeyPairSync('ed25519');
+  const licences = new Map();
+  server.licences = licences;
+  server.publicKey = Buffer.from(keys.publicKey.export({ format: 'jwk' }).x, 'base64url').toString(
+    'base64',
+  );
+  server.issueLicence = (extra = {}) => {
+    const id = `lic_${licences.size + 1}`;
+    const data = {
+      v: 1,
+      id,
+      plan: 'lifetime',
+      iat: 1797924000,
+      exp: null,
+      maxDevices: 2,
+      ...extra,
+    };
+    const signed = `LV2.${Buffer.from(JSON.stringify(data)).toString('base64url')}`;
+    const code = `${signed}.${sign(null, Buffer.from(signed), keys.privateKey).toString('base64url')}`;
+    licences.set(code, { revoked: false });
+    return code;
+  };
+
+  const fail = (status, code, details) => ({
+    status,
+    body: { error: { code, message: `erro ${code}`, details } },
+  });
+  const issue = (user) => {
+    counter += 1;
+    const tokens = { accessToken: `at${counter}`, refreshToken: `rt${counter}` };
+    access.set(tokens.accessToken, user);
+    refresh.set(tokens.refreshToken, { user, used: false });
+    return { ...tokens, expiresIn: 900, refreshExpiresAt: now() };
+  };
+  server.expireAccess = () => access.clear();
+
+  server.handle = async (method, path, headers, body) => {
+    const user = access.get((headers.authorization || '').replace('Bearer ', ''));
+    const route = `${method} ${path.replace('/api/v1', '')}`;
+    if (route === 'POST /auth/register') {
+      if (users.has(body.email)) return fail(409, 'email_taken');
+      const created = { email: body.email, password: body.password, snapshot: null };
+      users.set(body.email, created);
+      return { status: 201, body: { user: { email: body.email }, ...issue(created) } };
+    }
+    if (route === 'POST /auth/login') {
+      const found = users.get(body.email);
+      if (!found || found.password !== body.password) return fail(401, 'invalid_credentials');
+      return { status: 200, body: { user: { email: body.email }, ...issue(found) } };
+    }
+    if (route === 'POST /auth/refresh') {
+      const entry = refresh.get(body.refreshToken);
+      if (!entry || entry.used) return fail(401, 'unauthorized');
+      entry.used = true;
+      return { status: 200, body: issue(entry.user) };
+    }
+    if (route === 'GET /license/public-key') {
+      return { status: 200, body: { algorithm: 'Ed25519', publicKey: server.publicKey } };
+    }
+    if (route === 'POST /license/verify') {
+      const licence = licences.get(body.licenseCode);
+      if (licence && licence.revoked) return fail(403, 'license_revoked');
+      return licence
+        ? { status: 200, body: { valid: true, license: { plan: 'lifetime', expiresAt: null } } }
+        : fail(404, 'license_invalid');
+    }
+    if (!user) return fail(401, 'unauthorized');
+    const snap = user.snapshot;
+    if (route === 'POST /auth/logout') return { status: 204 };
+    if (route === 'GET /sync/meta') {
+      return {
+        status: 200,
+        body: { meta: snap && { version: snap.version, updatedAt: snap.updatedAt, size: 1 } },
+      };
+    }
+    if (route === 'GET /sync/snapshot') return { status: 200, body: { snapshot: snap } };
+    if (route === 'PUT /sync/snapshot') {
+      if (server.beforePut) {
+        const hook = server.beforePut;
+        server.beforePut = null;
+        await hook();
+      }
+      const current = user.snapshot ? user.snapshot.version : 0;
+      if ((body.baseVersion || 0) !== current) {
+        return fail(409, 'version_conflict', { currentVersion: current });
+      }
+      const { baseVersion, ...rest } = body; // eslint-disable-line no-unused-vars
+      user.snapshot = { ...rest, version: current + 1, updatedAt: now() };
+      server.puts.push(body);
+      return { status: 200, body: { version: current + 1, updatedAt: now(), size: 1 } };
+    }
+    if (route === 'POST /book/shares') {
+      const id = `sh_${shares.length + 1}`;
+      const share = {
+        id,
+        label: body.label,
+        title: body.title,
+        sections: body.sections.map((s) => s.id),
+        content: body.sections,
+        username: 'leitor-a1b2',
+        url: url + id,
+        expiresAt: body.expiresAt,
+        unlockCount: 0,
+        revokedAt: null,
+      };
+      shares.push(share);
+      return { status: 201, body: { share: { ...share, password: 'Xy7k-segredo' } } };
+    }
+    if (route === 'GET /book/shares') return { status: 200, body: { shares } };
+    if (route.startsWith('DELETE /book/shares/')) {
+      shares.find((s) => route.endsWith(s.id)).revokedAt = now();
+      return { status: 204 };
+    }
+    return fail(404, 'not_found');
+  };
+
+  /** Substituto de fetch. */
+  server.fetch = async (url_, { method = 'GET', headers = {}, body } = {}) => {
+    if (server.down) throw new TypeError('Failed to fetch');
+    const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+    const result = await server.handle(
+      method,
+      new URL(url_).pathname,
+      lower,
+      body && JSON.parse(body),
+    );
+    return new Response(result.status === 204 ? null : JSON.stringify(result.body), {
+      status: result.status,
+    });
+  };
+  return server;
+}

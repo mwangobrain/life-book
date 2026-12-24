@@ -1,0 +1,9 @@
+node_modules/
+server/data/
+desktop/src-tauri/target/
+desktop/dist/
+desktop/dist-portable/
+desktop/dist-single/
+.env
+*.sqlite
+*.pem
