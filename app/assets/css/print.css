@@ -66,4 +66,23 @@
   .photo img {
     max-height: 110mm;
   }
+  .plate {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin: 0 0 6mm;
+  }
+  .plate img {
+    max-height: 110mm;
+    max-width: 100%;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
+  }
+  .plate figcaption {
+    margin-top: 2mm;
+    font-size: 9.5pt;
+    font-style: italic;
+    color: #333;
+    text-align: center;
+  }
 }

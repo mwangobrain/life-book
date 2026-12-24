@@ -44,6 +44,7 @@ npm run build      # volta a gerar sw.js
 - `localStorage` guarda só a última rota; `sessionStorage`, só o id do perfil com sessão aberta.
 - Para mudar a estrutura da base, acrescenta uma função ao fim de `MIGRATIONS` em `src/storage/db.js`.
 - Os dados de `livroVivo:v1` são convertidos no primeiro arranque, na mesma origem (protocolo, endereço e porta). O original fica guardado antes da conversão. Noutra origem, um ficheiro com o JSON de `livroVivo:v1` pode ser restaurado em "Os meus dados" (sem os áudios).
+- A composição do **Álbum ilustrado** (fotografias escolhidas, capítulo e legenda) fica só neste dispositivo, em `album:<perfil>:<livro>`; o servidor continua a guardar apenas o texto do livro e a cópia de segurança não leva essa composição.
 
 ## Segurança
 
