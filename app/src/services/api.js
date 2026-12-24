@@ -141,5 +141,17 @@ export function createApi({
       authed(`/vida/findings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { veredicto } }),
     vidaDeleteSearch: (id) =>
       authed(`/vida/searches/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    // Fontes próprias (§13): extração e proposta podem levar perto de um minuto.
+    vidaSources: async () => (await authed('/vida/sources')).sources,
+    vidaSourceOne: (id) => authed(`/vida/sources/${encodeURIComponent(id)}`),
+    vidaCreateSource: (body) => authed('/vida/sources', { method: 'POST', body, timeoutMs: 90000 }),
+    vidaUpdateSource: (id, body) =>
+      authed(`/vida/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+    vidaApproveSource: (id) =>
+      authed(`/vida/sources/${encodeURIComponent(id)}/approve`, { method: 'POST', body: {} }),
+    vidaRejectSource: (id) =>
+      authed(`/vida/sources/${encodeURIComponent(id)}/reject`, { method: 'POST', body: {} }),
+    vidaDeleteSource: (id) =>
+      authed(`/vida/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 }
