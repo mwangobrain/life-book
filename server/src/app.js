@@ -20,8 +20,10 @@ import * as adminRoutes from './routes/admin.js';
 import * as bookRoutes from './routes/book.js';
 import * as vidaRoutes from './routes/vida.js';
 import * as vidaSourceRoutes from './routes/vida-sources.js';
+import * as bookIaRoutes from './routes/books.js';
 import { createVidaService } from './vida/index.js';
 import { createSourcesService } from './vida/sources.js';
+import { createBooksService } from './books/index.js';
 import { applySchema } from './schema.js';
 
 function compilePath(pattern) {
@@ -52,10 +54,18 @@ function health(ctx) {
   };
 }
 
-export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter(), vidaProviders }) {
+export function createApp({
+  config,
+  db,
+  keys,
+  limiter = new SlidingWindowLimiter(),
+  vidaProviders,
+  booksProviders,
+}) {
   applySchema(db);
   const vida = createVidaService({ config, providers: vidaProviders });
   const sources = createSourcesService({ config, providers: vidaProviders });
+  const books = createBooksService({ config, providers: booksProviders });
   // O documento viaja em base64 (§13), por isso esta rota aceita um corpo maior que o normal.
   const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
 
@@ -109,6 +119,27 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
     ['POST', '/api/v1/vida/sources/:id/approve', vidaSourceRoutes.approveSource, { auth: 'user' }],
     ['POST', '/api/v1/vida/sources/:id/reject', vidaSourceRoutes.rejectSource, { auth: 'user' }],
     ['DELETE', '/api/v1/vida/sources/:id', vidaSourceRoutes.deleteSource, { auth: 'user' }],
+
+    // Livros (§14). As categorias são públicas; o resto é sempre do dono.
+    ['GET', '/api/v1/books/categories', bookIaRoutes.listCategories, { rate: 'publicRead' }],
+    ['GET', '/api/v1/books', bookIaRoutes.listBooks, { auth: 'user' }],
+    ['POST', '/api/v1/books', bookIaRoutes.createBook, { auth: 'user' }],
+    ['GET', '/api/v1/books/:id', bookIaRoutes.getBook, { auth: 'user' }],
+    ['PATCH', '/api/v1/books/:id', bookIaRoutes.patchBook, { auth: 'user' }],
+    ['DELETE', '/api/v1/books/:id', bookIaRoutes.deleteBook, { auth: 'user' }],
+    [
+      'POST',
+      '/api/v1/books/:id/outline',
+      bookIaRoutes.generateOutline,
+      { auth: 'user', rate: 'bookGenerate' },
+    ],
+    [
+      'POST',
+      '/api/v1/books/:id/chapters/:n/generate',
+      bookIaRoutes.generateChapter,
+      { auth: 'user', rate: 'bookGenerate' },
+    ],
+    ['PATCH', '/api/v1/books/:id/chapters/:n', bookIaRoutes.patchChapter, { auth: 'user' }],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({
@@ -174,6 +205,7 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
         requestId,
         vida,
         sources,
+        books,
       };
       ctx.applyRate = makeRateApplier(ctx);
       if (!config.rateLimitDisabled) {
@@ -226,6 +258,7 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
       rateHeaders: {},
       vida,
       sources,
+      books,
     };
     ctx.applyRate = makeRateApplier(ctx);
 

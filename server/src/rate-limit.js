@@ -52,6 +52,8 @@ export const RATE_RULES = {
   vidaSearch: { limit: 6, windowMs: 15 * 60 * 1000, scope: 'user' },
   // Cada fonte própria gasta uma extração e uma proposta: 10 por hora por utilizador.
   vidaSources: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'user' },
+  // Cada índice ou capítulo é uma escrita completa do Gemini: 5 por hora por utilizador.
+  bookGenerate: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'user' },
   authed: { limit: 300, windowMs: 60 * 1000, scope: 'user' },
   authedIp: { limit: 600, windowMs: 60 * 1000, scope: 'ip' },
   publicRead: { limit: 120, windowMs: 60 * 1000, scope: 'ip' },

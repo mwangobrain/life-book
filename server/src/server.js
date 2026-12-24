@@ -8,13 +8,13 @@ import { hashPassword, nowIso, randomId } from './crypto.js';
 import { applySchema } from './schema.js';
 
 export async function buildServer(overrides = {}) {
-  const { vidaProviders, ...configOverrides } = overrides;
+  const { vidaProviders, booksProviders, ...configOverrides } = overrides;
   const config = { ...loadConfig(), ...configOverrides };
   assertConfig(config);
   const db = openDb(config.dbPath);
   applySchema(db);
   const keys = loadOrCreateLicenseKeys(config, { allowGenerate: config.nodeEnv !== 'production' });
-  const app = createApp({ config, db, keys, vidaProviders });
+  const app = createApp({ config, db, keys, vidaProviders, booksProviders });
 
   // Bootstrap do admin por variáveis de ambiente (só se não existir).
   if (config.adminEmail && config.adminPassword) {
