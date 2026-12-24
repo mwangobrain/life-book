@@ -133,5 +133,12 @@ export function createApi({
     createShare: async (body) => (await authed('/book/shares', { method: 'POST', body })).share,
     listShares: async () => (await authed('/book/shares')).shares,
     revokeShare: (id) => authed(`/book/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    vidaSearch: (body) => authed('/vida/search', { method: 'POST', body }),
+    vidaSearches: async () => (await authed('/vida/searches')).searches,
+    vidaSearchOne: (id) => authed(`/vida/searches/${encodeURIComponent(id)}`),
+    vidaSetVerdict: (id, veredicto) =>
+      authed(`/vida/findings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { veredicto } }),
+    vidaDeleteSearch: (id) =>
+      authed(`/vida/searches/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 }

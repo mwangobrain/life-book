@@ -178,6 +178,14 @@ export const VIDA_STATUS = Object.freeze({
   falso: 'Falso',
 });
 
+/** Tipos de achado da pesquisa automática da Vida Digital (contrato §12). */
+export const VIDA_TIPOS = Object.freeze([
+  { id: 'perfil', name: 'Perfis e redes sociais' },
+  { id: 'noticia', name: 'Notícias' },
+  { id: 'publicacao', name: 'Publicações e entrevistas' },
+  { id: 'imagem', name: 'Fotografias' },
+]);
+
 /** Paletas da ilustração local do Estúdio. */
 export const MOOD_PALETTES = Object.freeze({
   alegria: {

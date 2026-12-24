@@ -10,6 +10,7 @@ import {
   BEM_STATUS,
   VIDA_BLOCOS,
   VIDA_STATUS,
+  VIDA_TIPOS,
   SEAL_KINDS,
 } from './constants.js';
 
@@ -27,6 +28,8 @@ export const COLLECTIONS = Object.freeze([
   'notes',
   'seals',
   'vida',
+  'vidaSearches',
+  'vidaFindings',
   'conflicts',
 ]);
 
@@ -168,6 +171,31 @@ const RECORDS = {
         notes: str,
       }),
     ),
+  }),
+  vidaSearches: shape({
+    ...base,
+    fullName: required,
+    context: str,
+    status: oneOf(['pronta', 'parcial', 'vazio'], 'pronta'),
+    summary: str,
+    createdAt: str,
+  }),
+  vidaFindings: shape({
+    ...base,
+    searchId: required,
+    tipo: oneOf(
+      VIDA_TIPOS.map((t) => t.id),
+      'publicacao',
+    ),
+    titulo: required,
+    url: required,
+    fonte: str,
+    dominio: str,
+    dataPublicacao: str,
+    resumo: str,
+    imagemUrl: str,
+    veredicto: oneOf(['', ...Object.keys(VIDA_STATUS)], ''),
+    marcadoEm: str,
   }),
 };
 

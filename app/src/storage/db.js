@@ -20,6 +20,16 @@ const MIGRATIONS = [
     // Definições deste dispositivo: identificador, licença, ligação ao servidor.
     db.createObjectStore('device', { keyPath: 'id' });
   },
+
+  // v2 — Vida Digital: pesquisas e achados guardados por perfil.
+  // Numa base nova a v1 já criou estas stores (vêm de COLLECTIONS); aqui só faltam nas antigas.
+  function v2(db) {
+    ['vidaSearches', 'vidaFindings'].forEach((name) => {
+      if (!db.objectStoreNames.contains(name)) {
+        db.createObjectStore(name, { keyPath: ['profileId', 'id'] });
+      }
+    });
+  },
 ];
 
 /** @template T @param {IDBRequest<T>} request @returns {Promise<T>} */
