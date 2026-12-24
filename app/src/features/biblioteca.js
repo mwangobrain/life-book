@@ -100,47 +100,51 @@ export function render(ctx) {
 
   /** Pede a palavra-passe do envelope. Sem resposta, devolve null. */
   const pedirPalavraPasse = ({ titulo, nova }) =>
-    dialog(titulo, (close) => [
-      ctx.onLeave(() => close(null)),
-      form(
-        async (values) => {
-          const frase = String(values.password || '');
-          if (nova) {
-            if (frase.length < MIN_ENVELOPE_PASSWORD) {
-              throw new Error(
-                `A palavra-passe precisa de pelo menos ${MIN_ENVELOPE_PASSWORD} caracteres.`,
-              );
+    dialog(titulo, (close) => {
+      ctx.onLeave(() => close(null));
+      return [
+        form(
+          async (values) => {
+            const frase = String(values.password || '');
+            if (nova) {
+              if (frase.length < MIN_ENVELOPE_PASSWORD) {
+                throw new Error(
+                  `A palavra-passe precisa de pelo menos ${MIN_ENVELOPE_PASSWORD} caracteres.`,
+                );
+              }
+              if (frase !== values.password2) throw new Error('As palavras-passe não são iguais.');
             }
-            if (frase !== values.password2) throw new Error('As palavras-passe não são iguais.');
-          }
-          close(frase);
-        },
-        {
-          submit: nova ? 'Selar com esta palavra-passe' : 'Abrir',
-          secondary: [h('button.btn', { type: 'button', onclick: () => close(null) }, 'Cancelar')],
-          autocomplete: 'off',
-        },
-        field('Palavra-passe do envelope', {
-          name: 'password',
-          type: 'password',
-          required: true,
-          autocomplete: nova ? 'new-password' : 'off',
-          autofocus: true,
-        }),
-        nova &&
-          field('Repete a palavra-passe', {
-            name: 'password2',
+            close(frase);
+          },
+          {
+            submit: nova ? 'Selar com esta palavra-passe' : 'Abrir',
+            secondary: [
+              h('button.btn', { type: 'button', onclick: () => close(null) }, 'Cancelar'),
+            ],
+            autocomplete: 'off',
+          },
+          field('Palavra-passe do envelope', {
+            name: 'password',
             type: 'password',
             required: true,
-            autocomplete: 'new-password',
+            autocomplete: nova ? 'new-password' : 'off',
+            autofocus: true,
           }),
-      ),
-      h(
-        'p.hint',
-        {},
-        'A palavra-passe não fica guardada em lado nenhum. Sem ela, o capítulo não volta a abrir.',
-      ),
-    ]);
+          nova &&
+            field('Repete a palavra-passe', {
+              name: 'password2',
+              type: 'password',
+              required: true,
+              autocomplete: 'new-password',
+            }),
+        ),
+        h(
+          'p.hint',
+          {},
+          'A palavra-passe não fica guardada em lado nenhum. Sem ela, o capítulo não volta a abrir.',
+        ),
+      ];
+    });
 
   async function carregar() {
     const remote = api();
