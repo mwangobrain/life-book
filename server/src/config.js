@@ -65,6 +65,10 @@ export function loadConfig(env = process.env) {
     vidaMaxSourceChars: intOr(env.VIDA_MAX_SOURCE_CHARS, 200000),
     vidaMaxDocumentBytes: intOr(env.VIDA_MAX_DOCUMENT_BYTES, 10 * 1024 * 1024),
     vidaGeminiSourceChars: intOr(env.VIDA_GEMINI_SOURCE_CHARS, 12000),
+    // Livros (§14): escrita de índice e capítulos com o Gemini.
+    bookGeminiTimeoutMs: intOr(env.BOOK_GEMINI_TIMEOUT_MS, 45000),
+    bookMaxMaterialChars: intOr(env.BOOK_MAX_MATERIAL_CHARS, 40000),
+    bookMaxChapterWords: intOr(env.BOOK_MAX_CHAPTER_WORDS, 2500),
     appVersion: '2.0.0',
     apiVersion: 'v1',
   };

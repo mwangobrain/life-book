@@ -56,6 +56,17 @@ export const errors = {
   ) => new ApiError(422, 'source_extraction_failed', message),
   sourceLocked: (message = 'Esta fonte já foi aprovada ou rejeitada.') =>
     new ApiError(409, 'source_locked', message),
+  booksUnavailable: (missing) =>
+    new ApiError(503, 'books_unavailable', 'A escrita automática de livros não está configurada no servidor.', {
+      missing,
+      message: 'Falta a chave do Gemini (GEMINI_API_KEY).',
+    }),
+  bookLocked: (message = 'Este livro já está aprovado e não se altera.') =>
+    new ApiError(409, 'book_locked', message),
+  bookNoOutline: (message = 'Propõe primeiro o índice do livro.') =>
+    new ApiError(409, 'book_no_outline', message),
+  bookIncomplete: (capitulos, message = 'Há capítulos por escrever.') =>
+    new ApiError(422, 'book_incomplete', message, { capitulos }),
   providerError: (message = 'Os serviços de pesquisa não responderam. Tenta de novo daqui a pouco.') =>
     new ApiError(502, 'provider_error', message),
   providerTimeout: (message = 'Os serviços de pesquisa demoraram demasiado tempo. Tenta de novo.') =>
