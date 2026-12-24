@@ -173,8 +173,11 @@ apenas com servidor, desktop, contrato e documentação.
 - **Portátil**: dados no perfil do utilizador, não portáveis sem export/import.
 - **IIFE ficheiro único**: sem PWA e sem sync (CORS em `file://`), IndexedDB instável em `file://`.
 - **Rate limiting em memória** (reinicia com o processo; multi-instância exigiria Redis).
-- **Pagamento automático**, API paga da Vida Digital (T7), UI multi-perfil (T3), contas de colaborador com
-  scope (fase 3), Android/APK, OCR/IA e PDF nativo ficam fora do v2.
+- **Vida Digital**: a pesquisa automática do nome está feita (Tavily + Gemini, contrato §12), mas **só funciona
+  com `TAVILY_API_KEY` e `GEMINI_API_KEY`** no servidor e a conta ligada na app; sem elas a rota responde `503`
+  e a app diz o que falta. Cada pesquisa gasta chamadas pagas aos dois fornecedores (6 por 15 min por utilizador).
+- **Pagamento automático**, UI multi-perfil (T3), contas de colaborador com scope (fase 3), Android/APK, OCR/IA
+  e PDF nativo ficam fora do v2.
 - **Envelope selado**: a palavra-passe perdida é irrecuperável (não há chave de recuperação); entregar por fora.
 - **Livro Web**: é dissuasão, não proteção contra captura de ecrã.
 - **`app/`** é entregue pelo Claude; quando o zip dele chegar, descompactar em `app/` e correr

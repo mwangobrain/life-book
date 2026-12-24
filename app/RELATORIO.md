@@ -42,7 +42,7 @@ Além dos módulos: esquema multi-perfil, migração da v1, cópia de segurança
 3. **Fotografias e gravações não sincronizam.** O contrato só prevê um snapshot até 8 MiB.
 4. **O Livro Web** publica por capítulos I a V, e não pelos domínios de vida (Família, Educação…), que dependem do T10.
 5. **Ethical Will da v1:** o texto antigo estava sem proteção e continua assim no dispositivo até o autor o selar; o ecrã do Ethical Will pede-lhe que o faça.
-6. Continuam fora: vários perfis na interface, transcrição, OCR, pesquisa automática na Vida digital, contas de colaborador e PDF nativo.
+6. Continuam fora: vários perfis na interface, transcrição, OCR, contas de colaborador e PDF nativo. (A pesquisa automática da Vida digital deixou de estar em falta: ver `docs/api-contract.md` §12.)
 
 ## Para a integração desktop
 
