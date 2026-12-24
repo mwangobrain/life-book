@@ -139,6 +139,12 @@ export function createApp({
       bookIaRoutes.generateChapter,
       { auth: 'user', rate: 'bookGenerate' },
     ],
+    [
+      'POST',
+      '/api/v1/books/:id/chapters/:n/improve',
+      bookIaRoutes.improveChapter,
+      { auth: 'user', rate: 'bookGenerate' },
+    ],
     ['PATCH', '/api/v1/books/:id/chapters/:n', bookIaRoutes.patchChapter, { auth: 'user' }],
   ];
 

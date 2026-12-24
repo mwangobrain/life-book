@@ -8,6 +8,8 @@ import { categoriaById, regrasDa } from './categories.js';
 /** Limites do contrato §14. */
 export const MAX_CAPITULOS = 25;
 export const MAX_PALAVRAS = 2500;
+/** Instrução do autor num pedido de melhoria (§14.6). */
+export const MAX_INSTRUCAO = 600;
 export const MIN_PAGINAS = 10;
 export const MAX_PAGINAS = 400;
 
@@ -230,6 +232,58 @@ function promptCapitulo({
     .join('\n');
 }
 
+/**
+ * Prompt do "Melhorar": o texto do autor é a base e manda.
+ * Com rascunho, reescreve-se o que ele escreveu; sem rascunho, reescreve-se o
+ * texto do capítulo seguindo a instrução. Factos só do rascunho e do material.
+ */
+function promptMelhoria({
+  categoria,
+  livro,
+  capitulo,
+  numero,
+  total,
+  material,
+  excerto,
+  instrucao,
+  rascunho,
+  base,
+  fonteNomes,
+}) {
+  const partida = rascunho || base;
+  return [
+    `És o editor de um livro de memórias pessoal, da categoria "${categoria.nome}".`,
+    categoria.tom,
+    `Livro: "${livro.titulo}". Público: ${livro.publico}.`,
+    `Reescreves o capítulo ${numero} de ${total}: "${capitulo.titulo}".`,
+    capitulo.resumo ? `O que este capítulo deve conter: ${capitulo.resumo}.` : '',
+    rascunho
+      ? 'O autor escreveu o texto que vem no fim e é a base do capítulo. Reescreve-o como capítulo do livro, na mesma voz e no mesmo tom, sem perder um único facto, nome, data ou opinião que lá esteja.'
+      : 'O texto atual do capítulo vem no fim. Reescreve-o seguindo o pedido do autor, sem perder os factos que lá estão.',
+    'Não acrescentes acontecimentos, pessoas, datas nem lugares que não estejam no texto do autor ou no material: o que não estiver, não existe.',
+    instrucao
+      ? `Pedido do autor — o que quer ver neste capítulo: ${instrucao}`
+      : 'O autor não escreveu um pedido: melhora a clareza e a fidelidade ao que o texto conta, sem lhe acrescentar nada.',
+    rascunho
+      ? 'Se o texto do autor vier em notas, listas ou frases soltas, transforma-o em prosa corrida pela ordem natural da história.'
+      : '',
+    'Escreve entre 900 e 2200 palavras, a não ser que o texto do autor seja claramente mais curto: nesse caso não o alongues com factos novos. Nunca passes de 2500 palavras. Prosa corrida, sem títulos internos nem listas.',
+    'Regras:',
+    ...regrasDa(categoria).map((r) => `- ${r}`),
+    material.itens
+      ? `Usa só factos deste material (${fonteNomes.join(', ')}) e do texto do autor.`
+      : 'Não há material: não inventes factos concretos com nomes e datas fora do texto do autor.',
+    'Devolve apenas JSON com esta forma:',
+    '{"texto":"..."}',
+    rascunho ? 'Texto do autor:' : 'Texto atual do capítulo:',
+    partida,
+    'Passagens do material:',
+    excerto || contextoDoMaterial(material, 6000),
+  ]
+    .filter((linha) => linha !== '')
+    .join('\n');
+}
+
 /** Texto do capítulo normalizado: sem cercas de código, cortado no limite de palavras. */
 export function normalizarCapitulo(raw, maxPalavras = MAX_PALAVRAS) {
   let corpo = String(raw?.texto == null ? '' : raw.texto).trim();
@@ -342,7 +396,39 @@ export function createBooksService({ config, providers = {} }) {
     }
   }
 
-  return { missingKeys, outline, chapter };
-}
+  /**
+   * Capítulo reescrito a partir do que o autor escreve. Não grava nada:
+   * quem grava é o PATCH do capítulo (§14.6).
+   * @param {{categoriaId: string, livro: {titulo: string, publico: string}, capitulo: {titulo: string, resumo: string}, numero: number, total: number, fontes?: string[], material?: object, instrucao?: string, rascunho?: string, base?: string}} input
+   */
+  async function melhorar(input) {
+    ensure();
+    const categoria = categoriaById(input.categoriaId);
+    if (!categoria) throw errors.validationError('Dados inválidos.', { categoria: 'Categoria desconhecida.' });
+    const material = normalizarMaterial(input.material, maxMaterial);
+    const excerto = excertoParaCapitulo(material, input.capitulo);
+    const prompt = promptMelhoria({
+      categoria,
+      livro: input.livro,
+      capitulo: input.capitulo,
+      numero: input.numero,
+      total: input.total,
+      material,
+      excerto,
+      instrucao: texto(input.instrucao, MAX_INSTRUCAO),
+      // O texto do autor mantém as quebras de linha: as listas dele contam.
+      rascunho: String(input.rascunho || '').trim().slice(0, maxPalavras * 12),
+      base: String(input.base || '').trim().slice(0, maxPalavras * 12),
+      fonteNomes: nomesDasFontes(input.fontes),
+    });
+    try {
+      const raw = await gemini(prompt);
+      return normalizarCapitulo(raw, maxPalavras);
+    } catch (error) {
+      throw providerFailure(error);
+    }
+  }
 
+  return { missingKeys, outline, chapter, melhorar };
+}
 export { ProviderError };

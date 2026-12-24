@@ -6,7 +6,13 @@ import { errors } from '../errors.js';
 import { isIntInRange, isNonEmptyString } from '../http.js';
 import { requireUser } from './auth.js';
 import { FONTE_IDS, categoriaById, publicCategorias } from '../books/categories.js';
-import { MAX_CAPITULOS, MAX_PAGINAS, MIN_PAGINAS, contarPalavras } from '../books/index.js';
+import {
+  MAX_CAPITULOS,
+  MAX_INSTRUCAO,
+  MAX_PAGINAS,
+  MIN_PAGINAS,
+  contarPalavras,
+} from '../books/index.js';
 
 const MAX_TITULO = 120;
 const MAX_PUBLICO = 120;
@@ -374,8 +380,95 @@ export async function generateChapter(ctx) {
   };
 }
 
-/** PATCH /api/v1/books/:id/chapters/:n — a edição do utilizador é a final. */
-export async function patchChapter(ctx) {
+/**
+ * POST /api/v1/books/:id/chapters/:n/improve — a IA reescreve a partir do que o
+ * autor escreve (§14.6). Nada é gravado: quem grava é o PATCH do capítulo.
+ */
+export async function improveChapter(ctx) {
+  const user = requireUser(ctx);
+  const row = requireBook(ctx, user);
+  if (row.estado === 'aprovado') throw errors.bookLocked();
+
+  const numero = Number.parseInt(ctx.params.n, 10);
+  if (!isIntInRange(numero, 1, MAX_CAPITULOS)) {
+    throw errors.validationError('Dados inválidos.', { capitulo: `1–${MAX_CAPITULOS}.` });
+  }
+  const chapters = chaptersOf(ctx.db, row.id);
+  if (!chapters.length) throw errors.bookNoOutline();
+  const atual = chapters.find((c) => c.numero === numero);
+  if (!atual) throw errors.notFound('Capítulo não encontrado.');
+
+  const pedido = ctx.body || {};
+  const instrucao = typeof pedido.instrucao === 'string' ? pedido.instrucao.trim() : '';
+  const rascunho = typeof pedido.rascunho === 'string' ? pedido.rascunho.trim() : '';
+  const limite = limiteDePalavras(ctx);
+  const campos = {};
+  if (pedido.instrucao !== undefined && typeof pedido.instrucao !== 'string') {
+    campos.instrucao = 'Texto simples.';
+  } else if (instrucao.length > MAX_INSTRUCAO) {
+    campos.instrucao = `Até ${MAX_INSTRUCAO} caracteres.`;
+  }
+  if (pedido.rascunho !== undefined && typeof pedido.rascunho !== 'string') {
+    campos.rascunho = 'Texto simples.';
+  } else if (rascunho && contarPalavras(rascunho) > limite) {
+    campos.rascunho = `Até ${limite} palavras.`;
+  }
+  if (Object.keys(campos).length) throw errors.validationError('Dados inválidos.', campos);
+  if (!instrucao && !rascunho) {
+    throw errors.validationError('Diz o que queres melhorar ou cola o texto a reescrever.', {
+      instrucao: 'Escreve o que queres melhorar no capítulo, ou o texto de partida.',
+    });
+  }
+
+  const privado = Boolean(row.privado);
+  // Num livro privado o servidor não tem o texto: a base só pode vir do autor.
+  const base = privado ? '' : atual.texto || '';
+  if (!rascunho && !base) {
+    throw errors.validationError(
+      privado
+        ? 'Num livro privado o servidor não tem o texto do capítulo. Escreve-o no editor e melhora a partir dele.'
+        : 'Escreve ou gera o capítulo antes de o melhorar.',
+      { rascunho: 'Falta o texto de partida.' },
+    );
+  }
+
+  const escrito = await ctx.books.melhorar({
+    categoriaId: row.categoria,
+    livro: { titulo: row.titulo, publico: row.publico },
+    capitulo: {
+      titulo: atual.titulo || String(pedido.titulo || '').slice(0, MAX_TITULO_CAPITULO),
+      resumo: atual.resumo || String(pedido.resumo || '').slice(0, MAX_RESUMO),
+    },
+    numero,
+    total: chapters.length,
+    fontes: parseFontes(row.fontes_json),
+    etapas: parseEtapas(row.etapas_json),
+    material: pedido.material,
+    instrucao,
+    rascunho,
+    base,
+  });
+
+  return {
+    status: 200,
+    body: {
+      // O livro e o capítulo ficam como estavam: o texto melhorado vive no editor do cliente.
+      book: publicBook(row, chapters),
+      chapter: {
+        ...publicChapter(atual, privado),
+        titulo: atual.titulo || String(pedido.titulo || '').slice(0, MAX_TITULO_CAPITULO),
+        resumo: atual.resumo || String(pedido.resumo || '').slice(0, MAX_RESUMO),
+        texto: escrito.texto,
+        palavras: escrito.palavras,
+        guardado: false,
+        truncado: escrito.truncado,
+      },
+      usado: { rascunho: Boolean(rascunho), instrucao: Boolean(instrucao) },
+    },
+  };
+}
+
+/** PATCH /api/v1/books/:id/chapters/:n — a edição do utilizador é a final. */export async function patchChapter(ctx) {
   const user = requireUser(ctx);
   const row = requireBook(ctx, user);
   if (row.estado === 'aprovado') throw errors.bookLocked();
