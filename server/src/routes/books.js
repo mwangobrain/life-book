@@ -395,7 +395,8 @@ export async function patchChapter(ctx) {
     if (!['revisto', 'aprovado'].includes(body.estado)) {
       campos.estado = 'revisto ou aprovado.';
     }
-    if (!atual.texto && !atual.cifrado) {
+    // O estado só faz sentido com conteúdo: o que já está gravado ou o que vem neste pedido.
+    if (!atual.texto && !atual.cifrado && body.texto === undefined && body.cifrado === undefined) {
       campos.estado = 'Escreve o capítulo antes de o marcares.';
     }
     valores.estado = body.estado;
