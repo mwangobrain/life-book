@@ -2,11 +2,16 @@ import { describe, it, expect } from 'vitest';
 import {
   buildContext,
   countVerdicts,
+  factsFromText,
+  factsToText,
   filterFindings,
   findingFromServer,
   groupFindings,
+  memoryFromSource,
   searchFromServer,
   searchReadiness,
+  sourceFromServer,
+  sourceTypeLabel,
 } from '../../src/core/vida.js';
 import { COLLECTIONS, cleanRecord, cleanSnapshot, emptySnapshot } from '../../src/core/schema.js';
 
@@ -164,5 +169,96 @@ describe('vida digital — guardado e sincronização', () => {
     });
     expect(clean.vidaSearches).toHaveLength(1);
     expect(clean.vidaFindings[0].searchId).toBe('vs_1');
+  });
+});
+
+describe('vida digital — fontes próprias', () => {
+  const rawSource = (over = {}) => ({
+    id: 'vsr_1',
+    tipo: 'artigo',
+    titulo: 'O primeiro artigo',
+    url: 'https://revista.ao/ana',
+    nome: '',
+    mime: '',
+    estado: 'proposta',
+    etapa: 'juventude',
+    narrativa: 'Publiquei o primeiro artigo em 2019 e guardei o recorte.',
+    factos: { datas: ['2019-05-01'], pessoas: ['Ana Silva'], lugares: ['Luanda'], temas: [] },
+    caracteres: 420,
+    criadaEm: '2026-12-24T21:00:00.000Z',
+    ...over,
+  });
+
+  it('normaliza a fonte e nunca deixa passar endereços ou valores inventados', () => {
+    const s = sourceFromServer(
+      rawSource({
+        url: 'javascript:alert(1)',
+        tipo: 'inventado',
+        estado: 'talvez',
+        etapa: 'outra',
+      }),
+    );
+    expect(s).toMatchObject({ tipo: 'artigo', estado: 'proposta', etapa: 'adulto', url: '' });
+    expect(sourceFromServer(rawSource()).url).toBe('https://revista.ao/ana');
+    expect(sourceFromServer({}).titulo).toBe('Sem título');
+  });
+
+  it('limpa e deduplica os factos', () => {
+    const s = sourceFromServer(
+      rawSource({
+        factos: {
+          datas: ['2019', ' 2019 ', ''],
+          pessoas: ['Ana', 'ana', 'Tio Zé'],
+          lugares: 'Luanda',
+          temas: [null, 7],
+        },
+      }),
+    );
+    expect(s.factos.datas).toEqual(['2019']);
+    expect(s.factos.pessoas).toEqual(['Ana', 'Tio Zé']);
+    expect(s.factos.lugares).toEqual([]);
+    expect(s.factos.temas).toEqual(['7']);
+  });
+
+  it('converte listas de factos para o campo de texto e de volta', () => {
+    expect(factsToText(['Ana Silva', 'Tio Zé'])).toBe('Ana Silva, Tio Zé');
+    expect(factsFromText('Ana Silva, Tio Zé, , Ana Silva')).toEqual(['Ana Silva', 'Tio Zé']);
+    expect(factsFromText('')).toEqual([]);
+  });
+
+  it('cria a memória com id derivado da fonte e a fonte no campo certo', () => {
+    const memory = memoryFromSource(sourceFromServer(rawSource()));
+    expect(memory).toMatchObject({
+      id: 'm_vsr_1',
+      stage: 'juventude',
+      title: 'O primeiro artigo',
+      people: 'Ana Silva',
+      place: 'Luanda',
+      source: 'https://revista.ao/ana',
+    });
+    expect(memory.date.startsWith('2019-05-01')).toBe(true);
+    expect(memory.emotions).toEqual([]);
+    // Duas aprovações da mesma fonte não duplicam: o id é o mesmo.
+    expect(memoryFromSource(sourceFromServer(rawSource())).id).toBe(memory.id);
+  });
+
+  it('sem data nos factos usa a data da fonte, e sem URL usa o nome do documento', () => {
+    const memory = memoryFromSource(
+      sourceFromServer(
+        rawSource({
+          factos: { datas: ['sem data'], pessoas: [], lugares: [], temas: [] },
+          url: '',
+          nome: 'memorias.pdf',
+        }),
+      ),
+    );
+    expect(memory.date).toBe('2026-12-24T21:00:00.000Z');
+    expect(memory.source).toBe('memorias.pdf');
+  });
+
+  it('dá um nome legível a cada tipo de fonte', () => {
+    expect(sourceTypeLabel('perfil')).toBe('Perfil social');
+    expect(sourceTypeLabel('documento')).toBe('Documento');
+    expect(sourceTypeLabel('outro')).toBe('Fonte');
   });
 });
