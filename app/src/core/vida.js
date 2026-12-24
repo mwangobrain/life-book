@@ -1,5 +1,5 @@
 /** Vida Digital: plano de pesquisa e comparação com o perfil. Funções puras. */
-import { VIDA_BLOCOS } from './constants.js';
+import { VIDA_BLOCOS, VIDA_STATUS, VIDA_TIPOS } from './constants.js';
 import { normalize } from './text.js';
 import { formatDate } from './dates.js';
 
@@ -44,3 +44,98 @@ export const setBlockNotes = (plan, blockId, notes) => ({
   ...plan,
   blocks: plan.blocks.map((b) => (b.id === blockId ? { ...b, notes } : b)),
 });
+
+/* ---------- Pesquisa automática (contrato §12) ---------- */
+
+const TIPOS = VIDA_TIPOS.map((t) => t.id);
+
+export const isVerdict = (value) => Object.keys(VIDA_STATUS).includes(value);
+
+const text = (value) => (value == null ? '' : String(value));
+
+/** Achado devolvido pelo servidor → registo da coleção `vidaFindings`. */
+export function findingFromServer(raw, searchId = '') {
+  return {
+    id: text(raw && raw.id),
+    searchId: text(raw && raw.searchId) || text(searchId),
+    tipo: TIPOS.includes(raw && raw.tipo) ? raw.tipo : 'publicacao',
+    titulo: text(raw && raw.titulo) || 'Sem título',
+    url: text(raw && raw.url),
+    fonte: text(raw && raw.fonte),
+    dominio: text(raw && raw.dominio),
+    dataPublicacao: text(raw && raw.dataPublicacao),
+    resumo: text(raw && raw.resumo),
+    // Só miniaturas http(s): o resto seria conteúdo ativo dentro da página.
+    imagemUrl: /^https?:\/\//i.test(text(raw && raw.imagemUrl)) ? raw.imagemUrl : '',
+    veredicto: isVerdict(raw && raw.veredicto) ? raw.veredicto : '',
+    marcadoEm: text(raw && raw.marcadoEm),
+  };
+}
+
+/** Pesquisa devolvida pelo servidor → registo da coleção `vidaSearches`. */
+export function searchFromServer(raw) {
+  return {
+    id: text(raw && raw.id),
+    fullName: text(raw && raw.fullName),
+    context: text(raw && raw.context),
+    status: ['pronta', 'parcial', 'vazio'].includes(raw && raw.status) ? raw.status : 'pronta',
+    summary: text(raw && raw.summary),
+    createdAt: text(raw && raw.createdAt) || new Date().toISOString(),
+  };
+}
+
+/** Quantos achados em cada estado. */
+export function countVerdicts(findings) {
+  const counts = { total: findings.length, porMarcar: 0, verdadeiro: 0, especulacao: 0, falso: 0 };
+  findings.forEach((f) => {
+    if (isVerdict(f.veredicto)) counts[f.veredicto] += 1;
+    else counts.porMarcar += 1;
+  });
+  return counts;
+}
+
+/** `todos`, `porMarcar` ou um veredicto. */
+export const filterFindings = (findings, filter = 'todos') =>
+  filter === 'todos'
+    ? findings
+    : findings.filter((f) =>
+        filter === 'porMarcar' ? !isVerdict(f.veredicto) : f.veredicto === filter,
+      );
+
+/** Data de publicação mais recente primeiro; sem data vai para o fim. */
+function byPublished(a, b) {
+  const ta = Date.parse(a.dataPublicacao) || 0;
+  const tb = Date.parse(b.dataPublicacao) || 0;
+  if (ta !== tb) return tb - ta;
+  return String(a.titulo).localeCompare(String(b.titulo));
+}
+
+/** Agrupa por tipo, pela ordem do contrato, e só devolve grupos com achados. */
+export function groupFindings(findings, filter = 'todos') {
+  const visible = filterFindings(findings, filter);
+  return VIDA_TIPOS.map((tipo) => ({
+    id: tipo.id,
+    name: tipo.name,
+    items: visible.filter((f) => f.tipo === tipo.id).sort(byPublished),
+  })).filter((group) => group.items.length > 0);
+}
+
+/**
+ * Dá para começar uma pesquisa? A conta no servidor e a ligação são obrigatórias —
+ * sem elas mostra-se o que já está guardado e explica-se o que falta.
+ * @returns {{ok: boolean, reason: ''|'sem-conta'|'offline'}}
+ */
+export function searchReadiness({ hasApi = false, online = true } = {}) {
+  if (!hasApi) return { ok: false, reason: 'sem-conta' };
+  if (!online) return { ok: false, reason: 'offline' };
+  return { ok: true, reason: '' };
+}
+
+/** Junta os campos livres do formulário num contexto curto para a pesquisa. */
+export function buildContext({ birth = '', city = '', job = '' } = {}) {
+  return [birth && `nascimento ${birth}`, city, job]
+    .map((part) => String(part || '').trim())
+    .filter(Boolean)
+    .join(', ')
+    .slice(0, 300);
+}

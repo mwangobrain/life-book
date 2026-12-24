@@ -550,6 +550,48 @@ input[type='range'] {
   color: var(--ink-muted);
 }
 
+/* Vida digital — achados da pesquisa */
+.findings {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.finding {
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.finding h4 {
+  font-size: var(--h3);
+}
+.verdicts .btn[aria-pressed='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.verdicts .btn[aria-pressed='true']:hover {
+  background: var(--primary-strong);
+}
+button.chip {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+button.chip[aria-pressed='true'] span {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+button.chip:focus-visible span {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* Linha do tempo */
 .timeline {
   border-left: 3px solid var(--accent);
