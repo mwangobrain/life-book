@@ -181,7 +181,10 @@ apenas com servidor, desktop, contrato e documentação.
   As páginas atrás de início de sessão não são lidas: a app pede para colar o texto à mão.
 - **Livros com IA**: as 12 categorias, o índice e os capítulos (contrato §14) escrevem-se com o Gemini —
   **só funcionam com `GEMINI_API_KEY`** no servidor e a conta ligada na app; sem ela as rotas respondem `503 books_unavailable`.
-  Cada índice ou capítulo é uma escrita completa (5 por hora por utilizador, 45 s de limite). Os livros privados
+  Cada índice, capítulo ou melhoria é uma escrita completa (5 por hora por utilizador, 45 s de limite).
+  No capítulo, **Melhorar** deixa o autor dizer o que quer ali (até 600 caracteres) e/ou colar o seu rascunho
+  (até 2500 palavras): a IA reescreve a partir disso, fiel ao acervo e ao que ele escreveu, e o resultado só
+  fica guardado quando o autor carrega em Guardar. Os livros privados
   (diário, cartas) são selados no dispositivo: o servidor guarda só a cifra, e sem a palavra-passe do envelope não há
   forma de os abrir. Num livro privado, imprimir ou guardar em ficheiro só inclui os capítulos que abriste nesta sessão.
 - **Pagamento automático**, UI multi-perfil (T3), contas de colaborador com scope (fase 3), Android/APK, OCR/IA
@@ -203,7 +206,7 @@ apenas com servidor, desktop, contrato e documentação.
 | Licença | `GET /api/v1/license/public-key`, `POST /api/v1/license/verify` |
 | Admin licenças | `GET/POST /api/v1/admin/licenses`, `GET/PATCH/DELETE /api/v1/admin/licenses/:id`, `POST …/reissue-code`, `DELETE …/activations/:deviceId`, `GET /api/v1/admin/stats` |
 | Livro Web | `GET/POST /api/v1/book/shares`, `PATCH/DELETE /api/v1/book/shares/:id`, `POST /api/v1/book/public/:id/unlock`, `GET /api/v1/book/public/:id/content`, `GET /book/:id` (HTML) |
-| Livros | `GET /api/v1/books/categories` (público), `GET/POST /api/v1/books`, `GET/PATCH/DELETE /api/v1/books/:id`, `POST /api/v1/books/:id/outline`, `POST /api/v1/books/:id/chapters/:n/generate`, `PATCH /api/v1/books/:id/chapters/:n` (§14) |
+| Livros | `GET /api/v1/books/categories` (público), `GET/POST /api/v1/books`, `GET/PATCH/DELETE /api/v1/books/:id`, `POST /api/v1/books/:id/outline`, `POST /api/v1/books/:id/chapters/:n/generate`, `POST /api/v1/books/:id/chapters/:n/improve`, `PATCH /api/v1/books/:id/chapters/:n` (§14) |
 | Vida Digital | `POST /api/v1/vida/search`, `GET /api/v1/vida/searches`, `GET/DELETE /api/v1/vida/searches/:id`, `PATCH /api/v1/vida/findings/:id` (§12); `GET/POST /api/v1/vida/sources`, `GET/PATCH/DELETE /api/v1/vida/sources/:id`, `POST …/approve`, `POST …/reject`, `GET …/:id` (§13) |
 
 Contrato completo, códigos de erro e regras de validação: [`docs/api-contract.md`](docs/api-contract.md).

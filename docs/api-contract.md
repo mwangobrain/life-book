@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.4 (rev. 2026-12-24: §14 Livros — 12 categorias, índice e capítulos escritos com IA) · **API version:** `v1` · **Data:** 2026-12-24
+> **Versão do contrato:** 1.5 (rev. 2026-12-24: §14.6 Melhorar o capítulo a partir do que o autor escreve) · **API version:** `v1` · **Data:** 2026-12-24
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), Livro Web público (browser), painel de administração.
@@ -498,7 +498,7 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /book/public/:id/unlock` | 5 / 5 min / IP + partilha |
 | `POST /vida/search` | 6 / 15 min / utilizador (cada pesquisa gasta 4 chamadas à Tavily e 1 ao Gemini) |
 | `POST /vida/sources` | 10 / 60 min / utilizador (cada fonte gasta 1 extração e 1 proposta) |
-| `POST /books/:id/outline` e `POST /books/:id/chapters/:n/generate` | 5 / 60 min / utilizador (cada uma é uma escrita completa do Gemini) |
+| `POST /books/:id/outline`, `POST /books/:id/chapters/:n/generate` e `POST /books/:id/chapters/:n/improve` | 5 / 60 min / utilizador (o mesmo limite para as três: cada uma é uma escrita completa do Gemini) |
 | Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
 | Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
 
@@ -860,7 +860,7 @@ O Gemini propõe o índice. Corpo opcional:
 - O índice só se propõe enquanto o livro não tem capítulos escritos (`409 book_locked` depois) e nunca num livro `aprovado`.
 - Falhas do fornecedor: `502 provider_error` (índice ilegível), `504 provider_timeout`, `503 books_unavailable` (sem `GEMINI_API_KEY`). Nada é gravado quando falha.
 
-**Livros privados.** O índice volta na resposta para o cliente o selar; no servidor os capítulos ficam com `titulo`, `resumo` e `texto` vazios. A geração de um capítulo devolve o texto na resposta com `"guardado": false` e o servidor guarda apenas `palavras` e o estado — o texto em claro nunca fica na base de dados. O cliente envia depois o envelope cifrado (`cifrado`) na edição (§14.5); é este envelope que o servidor guarda e devolve em `GET /books/:id`.
+**Livros privados.** O índice volta na resposta para o cliente o selar; no servidor os capítulos ficam com `titulo`, `resumo` e `texto` vazios. A geração de um capítulo devolve o texto na resposta com `"guardado": false` e o servidor guarda apenas `palavras` e o estado — o texto em claro nunca fica na base de dados. O cliente envia depois o envelope cifrado (`cifrado`) na edição (§14.7); é este envelope que o servidor guarda e devolve em `GET /books/:id`.
 
 ### 14.5 `POST /api/v1/books/:id/chapters/:n/generate` (autenticado)
 
@@ -888,7 +888,48 @@ Corpo opcional: `{ "material": { … }, "anterior": "último parágrafo do capí
 - Acima de `BOOK_MAX_CHAPTER_WORDS` (2500) o texto é cortado e `truncado: true`.
 - Erros: `409 book_no_outline` (sem índice), `422` (capítulo fora de 1–25), `409 book_locked`, `429 rate_limited` (5 por hora, §8), `502`/`504`/`503` como no §14.4.
 
-### 14.6 `PATCH /api/v1/books/:id/chapters/:n` (autenticado)
+### 14.6 `POST /api/v1/books/:id/chapters/:n/improve` (autenticado)
+
+O autor diz o que quer naquele capítulo e a IA reescreve a partir disso, mais fiel ao que ele quer e mais real. Corpo:
+
+```json
+{
+  "instrucao": "Conta a chegada a Luanda em tom de conversa, sem pressa.",
+  "rascunho": "1974: cheguei com uma mala de cartão.\n- o primo à espera no aeroporto",
+  "material": { "memorias": [ … ] },
+  "titulo": "…",
+  "resumo": "…"
+}
+```
+
+- `instrucao`: até **600 caracteres**, opcional. `rascunho`: até **2500 palavras**, opcional — o texto que o autor escreveu. `material` é o mesmo do índice e do capítulo (§14.4), e não é gravado. `titulo`/`resumo` só são usados quando o capítulo é privado.
+- Com `rascunho`, a IA reescreve **esse** texto como capítulo do livro, na categoria, no público e no tom do livro, sem inventar factos fora do rascunho e do material escolhido.
+- Sem `rascunho`, reescreve o texto já guardado do capítulo seguindo a `instrucao`.
+- Sem `instrucao` e sem `rascunho` responde `422 validation_error` com uma mensagem clara. Um capítulo sem texto (e sem rascunho) também é `422`: não há texto por onde reescrever. Num livro privado o servidor não tem o texto do capítulo, por isso a melhoria de um capítulo privado exige sempre um `rascunho`.
+- Mesmos limites do §14.5 (2500 palavras, corte com `truncado: true`) e o mesmo limite de 5 escritas por hora (§8). **Nada é gravado**: o `book` e o `chapter` voltam como estavam e o texto melhorado vive no editor do cliente até o autor fazer `PATCH` (§14.7). O que for inventado continua a levar `[ficção]`.
+
+`200`:
+
+```json
+{
+  "book": { "…": "…" },
+  "chapter": {
+    "numero": 1,
+    "titulo": "A casa do quintal",
+    "resumo": "…",
+    "texto": "A casa do quintal era o mundo inteiro…",
+    "palavras": 1840,
+    "estado": "gerado",
+    "guardado": false,
+    "truncado": false
+  },
+  "usado": { "rascunho": true, "instrucao": true }
+}
+```
+
+- Erros: `409 book_no_outline`, `404` (capítulo inexistente), `422` (capítulo fora de 1–25, limites de tamanho, nada a melhorar), `409 book_locked`, `429 rate_limited`, `502`/`504`/`503` como no §14.4.
+
+### 14.7 `PATCH /api/v1/books/:id/chapters/:n` (autenticado)
 
 A edição do autor é a final. Livro público:
 
@@ -912,16 +953,16 @@ Livro privado:
 - `cifrado` é o envelope do cliente (§5 de `crypto.js`: PBKDF2 + AES-GCM) com `salt`, `iv` e `ct`; até 120 000 caracteres. `texto` ou `titulo` em claro num livro privado dão `422`.
 - `200 { "book": { … }, "chapter": { … } }`. `409 book_locked` se o livro estiver aprovado.
 
-### 14.7 `PATCH /api/v1/books/:id` (autenticado) e `DELETE /api/v1/books/:id`
+### 14.8 `PATCH /api/v1/books/:id` (autenticado) e `DELETE /api/v1/books/:id`
 
 `PATCH` aceita `titulo`, `publico` e `estado` (`em_edicao` ou `aprovado`). Aprovar exige todos os capítulos escritos: com capítulos por escrever responde `422 book_incomplete` com `details.capitulos: [2, 3]`. Aprovado, o livro fecha: qualquer alteração responde `409 book_locked`. `200 { "book": { … } }`.
 
 `DELETE` → `204`; apaga o livro e os capítulos. `404 not_found` se não for do utilizador.
 
-### 14.8 Persistência, limites e cliente
+### 14.9 Persistência, limites e cliente
 
 Tabelas `books` (id, user_id, categoria, titulo, publico, paginas, fontes_json, etapas_json, estado, privado, ficcao, criado_em, atualizado_em, aprovado_em) e `book_chapters` (book_id, numero, titulo, resumo, texto, cifrado, palavras, estado, ficcao, criado_em, atualizado_em), criadas no arranque (`applySchema`). Limites: 25 capítulos, 2500 palavras por capítulo, 50 livros por utilizador, 5 gerações por hora por utilizador (§8), 45 s de fornecedor (`BOOK_GEMINI_TIMEOUT_MS`).
 
-No cliente, o ecrã **Biblioteca** mostra as categorias em cartões e os livros do autor; o assistente de criação escolhe público, extensão e que fontes usar (memórias por etapa, pessoas, bens, Vida Digital); a vista de índice lista os capítulos; o editor por capítulo tem **Gerar**, **Regenerar** e **Guardar**; a exportação usa `print.css` para imprimir ou guardar em PDF e gera um ficheiro `.html` para guardar. Os livros privados são selados no dispositivo com a palavra-passe do envelope antes de saírem (o servidor só vê `cifrado`).
+No cliente, o ecrã **Biblioteca** mostra as categorias em cartões e os livros do autor; o assistente de criação escolhe público, extensão e que fontes usar (memórias por etapa, pessoas, bens, Vida Digital); a vista de índice lista os capítulos; o editor por capítulo tem **Gerar**, **Regenerar**, **Melhorar** (com o campo opcional «O que queres melhorar?»; o texto do editor vai como rascunho) e **Guardar**, e a versão melhorada fica no editor, com aviso, até o autor guardar ou descartar; a exportação usa `print.css` para imprimir ou guardar em PDF e gera um ficheiro `.html` para guardar. Os livros privados são selados no dispositivo com a palavra-passe do envelope antes de saírem (o servidor só vê `cifrado`).
 
-*Este contrato (versão 1.4) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+*Este contrato (versão 1.5) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
