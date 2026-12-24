@@ -260,6 +260,22 @@ export function render(ctx) {
     const grupos = groupFindings(all, filtro);
     return [
       h(
+        'div.actions',
+        {},
+        h(
+          'button.btn.small.quiet',
+          {
+            type: 'button',
+            onclick: () => {
+              currentId = null;
+              status.textContent = '';
+              results.refresh();
+            },
+          },
+          '← Todas as pesquisas',
+        ),
+      ),
+      h(
         'header.page-head',
         {},
         h('h2', {}, search.fullName),
