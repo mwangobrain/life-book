@@ -2,6 +2,7 @@
 // Nunca são chamados nos testes: o serviço recebe estes módulos por injeção.
 
 const TAVILY_URL = 'https://api.tavily.com/search';
+const TAVILY_EXTRACT_URL = 'https://api.tavily.com/extract';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /** Falha de um fornecedor externo, já sem detalhes internos. */
@@ -80,6 +81,40 @@ export async function tavilySearch({
   return {
     results: Array.isArray(data.results) ? data.results : [],
     images: Array.isArray(data.images) ? data.images : [],
+  };
+}
+
+/**
+ * Extrai o texto de uma página pública com a Tavily (`/extract`).
+ * Páginas atrás de um início de sessão não vêm: a resposta traz o endereço em
+ * `failedResults` e o serviço transforma isso numa recusa explicada.
+ * @returns {Promise<{url: string, texto: string}>}
+ */
+export async function tavilyExtract({ apiKey, url, timeoutMs = 20000, fetchFn = fetch }) {
+  if (!apiKey) throw new ProviderError('missing_key', 0, 'Falta a chave da Tavily.');
+  const data = await fetchJson(TAVILY_EXTRACT_URL, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: { urls: [url], extract_depth: 'basic', api_key: apiKey },
+    timeoutMs,
+    fetchFn,
+  });
+  const results = Array.isArray(data.results) ? data.results : [];
+  const failed = Array.isArray(data.failed_results) ? data.failed_results : [];
+  const page = results.find((r) => String(r.raw_content || '').trim());
+  if (!page) {
+    const reason = failed[0];
+    const detail =
+      reason && typeof reason === 'object' ? String(reason.error || reason.message || '') : '';
+    throw new ProviderError(
+      'extract',
+      0,
+      detail || 'A página não devolveu texto legível. Pode estar atrás de um início de sessão.',
+    );
+  }
+  return {
+    url: String(page.url || url),
+    texto: String(page.raw_content || ''),
+    titulo: String(page.title || ''),
   };
 }
 

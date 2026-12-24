@@ -2,7 +2,7 @@
   "name": "livro-vivo-server",
   "version": "2.0.0",
   "private": true,
-  "description": "Servidor do O Livro Vivo v2 \u2014 auth, sync cifrado E2E, licen\u00e7as e Livro Web p\u00fablico (Node 20 + SQLite, sem ORM).",
+  "description": "Servidor do O Livro Vivo v2 — auth, sync cifrado E2E, licenças e Livro Web público (Node 20 + SQLite, sem ORM).",
   "type": "module",
   "engines": {
     "node": ">=20 <25"
@@ -16,6 +16,8 @@
   },
   "dependencies": {
     "argon2": "^0.45.3",
-    "better-sqlite3": "^12.4.1"
+    "better-sqlite3": "^12.4.1",
+    "mammoth": "^1.13.1",
+    "pdf-parse": "^2.4.5"
   }
 }
