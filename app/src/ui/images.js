@@ -36,18 +36,39 @@ export async function photoFrom(file) {
   return canvasToBlob(await fileToCanvas(file, 1600), 'image/jpeg', 0.86);
 }
 
-/** Imagem guardada no dispositivo. Se o ficheiro não estiver cá, diz isso. */
-export function storedImage(ctx, blobId, alt) {
-  const frame = h('figure.photo');
+/**
+ * Fotografia para embutir num ficheiro autónomo: no máximo `max` px de lado, em JPEG.
+ * @param {Blob} blob
+ * @returns {Promise<string>} data URL
+ */
+export async function blobToDataUrl(blob, max = 1400) {
+  const canvas = await fileToCanvas(blob, max);
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
+/**
+ * Imagem guardada no dispositivo. Se o ficheiro não estiver cá, diz isso em vez de
+ * deixar uma imagem partida (`nota` muda o aviso e `legenda` segue a imagem).
+ */
+export function storedImage(ctx, blobId, alt, { className = '', nota = '', legenda = '' } = {}) {
+  const frame = h(`figure.photo${className ? `.${className}` : ''}`);
   if (!blobId) return null;
-  ctx.repo.blob(blobId).then((blob) => {
-    if (!blob) {
-      frame.append(h('p.hint', {}, 'A fotografia está guardada noutro dispositivo.'));
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    const release = () => URL.revokeObjectURL(url);
-    frame.append(h('img', { src: url, alt, onload: release, onerror: release }));
-  });
+  const capa = () => {
+    if (legenda) frame.append(h('figcaption', {}, legenda));
+  };
+  const semFicheiro = () => {
+    frame.append(h('p.hint', {}, nota || 'A fotografia está guardada noutro dispositivo.'));
+    capa();
+  };
+  Promise.resolve(ctx.repo.blob(blobId))
+    .then((blob) => {
+      if (!blob) return semFicheiro();
+      const url = URL.createObjectURL(blob);
+      const release = () => URL.revokeObjectURL(url);
+      frame.append(h('img', { src: url, alt, onload: release, onerror: release }));
+      capa();
+      return undefined;
+    })
+    .catch(semFicheiro);
   return frame;
 }

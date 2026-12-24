@@ -10,21 +10,36 @@ import { h, paragraphs } from '../ui/dom.js';
 import { linkButton, pageHead } from '../ui/components.js';
 import { button, choices, field, form } from '../ui/forms.js';
 import { confirmAction, dialog, toast } from '../ui/feedback.js';
+import { blobToDataUrl, storedImage } from '../ui/images.js';
 import { sealText, openText } from '../core/crypto.js';
 import { MIN_ENVELOPE_PASSWORD } from '../core/seals.js';
 import { ApiError, NetworkError } from '../services/api.js';
 import { formatDateTime } from '../core/dates.js';
 import {
+  CATEGORIA_ALBUM,
   ESTADOS_CAPITULO,
   ESTADOS_LIVRO,
   ETAPAS,
+  MAX_FOTOS_CAPITULO,
+  MAX_LADO_FOTO,
   MAX_PALAVRAS,
   aadDoCapitulo,
+  albumVazio,
+  atribuirFoto,
+  avisoDeTamanho,
+  bytesDoHtml,
   capitulosParaPaginas,
   contarPalavras,
   dentroDoLimite,
+  escolherFotos,
+  fotosDoAcervo,
+  fotosDoCapitulo,
+  legendaDaFoto,
+  legendaEmUso,
   livroEmHtml,
+  lerAlbum,
   materialDoAcervo,
+  megabytes,
   nomeDeFicheiro,
 } from '../core/biblioteca.js';
 
@@ -95,6 +110,10 @@ export function render(ctx) {
   let ocupado = '';
   // Títulos do índice de um livro privado: só existem nesta sessão (o servidor não os guarda).
   let indicePrivado = [];
+  // Fotografias do álbum (só a categoria `album-ilustrado`) e os ficheiros que já não
+  // estão no acervo. A composição é toda local: o servidor continua a escrever só o texto.
+  let album = albumVazio();
+  let fotosEmFalta = new Set();
 
   const perfil = () => ctx.repo.profile() || {};
 
@@ -173,11 +192,79 @@ export function render(ctx) {
     pintar();
   }
 
+  // ————— Fotografias do álbum (composição local) —————
+
+  /** Onde fica o álbum deste livro: no dispositivo de cada perfil, fora do servidor. */
+  const chaveDoAlbum = (bookId) => `album:${ctx.profileId || ''}:${bookId}`;
+
+  const ehAlbum = () => Boolean(livro) && livro.categoria === CATEGORIA_ALBUM;
+
+  const memoriaDoAlbum = () => ctx.repo.all('memories');
+
+  /** O blob da fotografia, ou null quando o ficheiro já não está neste dispositivo. */
+  async function lerBlob(imageId) {
+    try {
+      return await ctx.repo.blob(imageId);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Lê o álbum do dispositivo e vê que fotografias ainda cá estão. */
+  async function carregarAlbum() {
+    album = albumVazio();
+    fotosEmFalta = new Set();
+    if (!livro || !ctx.repo.device) return;
+    try {
+      album = lerAlbum(await ctx.repo.device(chaveDoAlbum(livro.id)));
+    } catch {
+      album = albumVazio();
+    }
+    if (!ctx.repo.blob) return;
+    const emFalta = new Set();
+    for (const foto of album.fotos) {
+      if (!(await lerBlob(foto.imageId))) emFalta.add(foto.imageId);
+    }
+    fotosEmFalta = emFalta;
+  }
+
+  async function guardarAlbum() {
+    if (!livro || !ctx.repo.setDevice) return;
+    await ctx.repo.setDevice(chaveDoAlbum(livro.id), album);
+  }
+
+  /** Atribui uma fotografia a um capítulo e guarda a composição. */
+  async function juntarAoCapítulo(imageId, numero) {
+    try {
+      album = atribuirFoto(album, imageId, numero === '' ? null : numero);
+      await guardarAlbum();
+      pintar();
+    } catch (error) {
+      toast(error.message || 'Não foi possível atribuir a fotografia.', 'error');
+    }
+  }
+
+  /** Guarda a legenda escrita pelo autor. */
+  async function mudarLegenda(imageId, legenda) {
+    try {
+      album = legendaDaFoto(album, imageId, legenda);
+      await guardarAlbum();
+      toast('Legenda guardada.');
+      pintar();
+    } catch (error) {
+      toast(error.message || 'Não foi possível guardar a legenda.', 'error');
+    }
+  }
+
+  /** Fotografias escolhidas no acervo, para o assistente e para o diálogo do livro. */
+  const escolherNoAcervo = () => fotosDoAcervo(memoriaDoAlbum());
+
   async function abrirLivro(id) {
     const dados = await api().bookOne(id);
     livro = dados.book;
     capitulos = dados.chapters;
     aberto = null;
+    await carregarAlbum();
     tela = { nome: 'livro' };
     pintar();
   }
@@ -361,10 +448,37 @@ export function render(ctx) {
     }
   }
 
+  /**
+   * Fotografias do álbum já em data URL, por capítulo. Uma imagem apagada do
+   * acervo fica de fora: a exportação segue sem ela em vez de quebrar.
+   */
+  async function fotosPorCapitulo() {
+    const mapa = new Map();
+    if (!ehAlbum() || !ctx.repo.blob) return mapa;
+    const memorias = memoriaDoAlbum();
+    for (const foto of album.fotos) {
+      if (foto.capitulo == null) continue;
+      const blob = await lerBlob(foto.imageId);
+      if (!blob) continue;
+      const legenda = legendaEmUso(foto, memorias);
+      const src = await blobToDataUrl(blob, MAX_LADO_FOTO);
+      const lista = mapa.get(foto.capitulo) || [];
+      lista.push({
+        src,
+        legenda,
+        alt: foto.titulo ? `Fotografia: ${foto.titulo}` : 'Fotografia do acervo',
+      });
+      mapa.set(foto.capitulo, lista);
+    }
+    return mapa;
+  }
+
   /** Todos os capítulos com texto, para imprimir e guardar. */
   async function capitulosLegiveis() {
     const lista = listaDeCapitulos();
-    if (!livro.privado) return lista;
+    const fotos = await fotosPorCapitulo();
+    const comFotos = (capitulo) => ({ ...capitulo, fotos: fotos.get(capitulo.numero) || [] });
+    if (!livro.privado) return lista.map(comFotos);
     const frase = await pedirPalavraPasse({ titulo: 'Abrir o livro para exportar', nova: false });
     if (!frase) return null;
     const saida = [];
@@ -382,7 +496,7 @@ export function render(ctx) {
           throw new Error('A palavra-passe não abre um dos capítulos selados.');
         }
       }
-      saida.push({ numero: capitulo.numero, titulo, texto, ficcao: capitulo.ficcao });
+      saida.push(comFotos({ numero: capitulo.numero, titulo, texto, ficcao: capitulo.ficcao }));
     }
     return saida;
   }
@@ -400,14 +514,230 @@ export function render(ctx) {
       const lista = await capitulosLegiveis();
       if (!lista) return;
       const html = livroEmHtml({ livro, capitulos: lista, autor: perfil().fullName });
+      const bytes = bytesDoHtml(html);
       descarregar(nomeDeFicheiro(livro.titulo), html);
-      toast('Ficheiro do livro guardado.');
+      toast(`Ficheiro do livro guardado (${megabytes(bytes)}).`);
+      const aviso = avisoDeTamanho(bytes);
+      if (aviso) toast(aviso);
     } catch (error) {
       toast(explicar(error), 'error');
     }
   }
 
   // ————— Peças de ecrã —————
+
+  /** Miniaturas e caixas de escolha das fotografias do acervo. */
+  function escolhaDeFotos(disponiveis, selecionadas = []) {
+    return h(
+      'fieldset.choices.fotos-do-acervo',
+      {},
+      h('legend', {}, 'Fotografias do acervo'),
+      h(
+        'p.hint',
+        {},
+        'Marca as fotografias que entram no álbum. Cada capítulo leva até 3; a associação faz-se no livro, depois do índice. Sem fotografias, o álbum cria-se na mesma.',
+      ),
+      disponiveis.length
+        ? h(
+            'ul.grelha-fotos',
+            {},
+            disponiveis.map((foto) =>
+              h(
+                'li',
+                {},
+                h(
+                  'label.foto-escolha',
+                  {},
+                  h('input', {
+                    type: 'checkbox',
+                    name: 'fotos',
+                    value: foto.imageId,
+                    checked: selecionadas.includes(foto.imageId),
+                  }),
+                  storedImage(ctx, foto.imageId, `Fotografia de “${foto.titulo || 'memória'}”`) ||
+                    h('span', {}, ''),
+                  h(
+                    'span.foto-texto',
+                    {},
+                    h('strong', {}, foto.titulo || 'Fotografia'),
+                    h('small', {}, foto.legenda || 'sem legenda'),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : h(
+            'p.hint',
+            {},
+            'Ainda não há memórias com fotografia. Junta uma fotografia a uma memória e volta aqui.',
+          ),
+    );
+  }
+
+  /** Menu que diz em que capítulo a fotografia fica. */
+  function seletorDeCapitulo(foto) {
+    const select = h(
+      'select',
+      {
+        'aria-label': `Capítulo da fotografia ${foto.titulo || foto.legenda || ''}`.trim(),
+        onchange: () => juntarAoCapítulo(foto.imageId, select.value),
+      },
+      h('option', { value: '' }, 'Sem capítulo'),
+      capitulos.map((c) =>
+        h(
+          'option',
+          { value: String(c.numero), selected: foto.capitulo === c.numero },
+          `${c.numero}. ${nomeDoCapitulo(c)}`,
+        ),
+      ),
+    );
+    return h('label.campo-foto', {}, 'Capítulo', select);
+  }
+
+  /** Painel do livro: fotografias escolhidas, atribuição a capítulos e legendas. */
+  function painelDoAlbum() {
+    const memorias = memoriaDoAlbum();
+    const fotos = album.fotos;
+    const porCapitulo = (numero) => fotosDoCapitulo(album, numero).length;
+    return h(
+      'section.album-painel.no-print',
+      {},
+      h('h3', {}, 'Fotografias do álbum'),
+      h(
+        'p.hint',
+        {},
+        'Arrasta uma fotografia para um capítulo, ou escolhe o capítulo no menu. Cada capítulo leva até 3 fotografias. As fotografias e as legendas ficam só neste dispositivo.',
+      ),
+      fotos.length
+        ? h(
+            'ul.fotos-album',
+            {},
+            fotos.map((foto) =>
+              h(
+                'li.foto-linha',
+                {
+                  draggable: 'true',
+                  ondragstart: (event) => {
+                    if (!event.dataTransfer) return;
+                    event.dataTransfer.setData('text/plain', foto.imageId);
+                    event.dataTransfer.effectAllowed = 'move';
+                  },
+                },
+                storedImage(ctx, foto.imageId, `Fotografia de “${foto.titulo || 'memória'}”`, {
+                  className: 'miniatura',
+                  nota: 'A fotografia foi apagada do acervo.',
+                }) || h('span', {}),
+                h(
+                  'div.foto-dados',
+                  {},
+                  h('strong', {}, foto.titulo || 'Fotografia'),
+                  h(
+                    'label.campo-foto',
+                    {},
+                    'Legenda',
+                    h('input', {
+                      type: 'text',
+                      value: legendaEmUso(foto, memorias),
+                      maxlength: 140,
+                      onchange: (event) => mudarLegenda(foto.imageId, event.target.value),
+                    }),
+                  ),
+                  seletorDeCapitulo(foto),
+                ),
+              ),
+            ),
+          )
+        : h('p.hint', {}, 'Este álbum ainda não tem fotografias.'),
+      h(
+        'div.actions',
+        {},
+        button('Escolher fotografias do acervo', abrirEscolhaDeFotos, { kind: 'quiet' }),
+        capitulos.length
+          ? h(
+              'p.meta',
+              {},
+              capitulos.map((c) =>
+                h(
+                  'span.badge',
+                  { 'data-estado': porCapitulo(c.numero) ? 'gerado' : 'vazio' },
+                  `Cap. ${c.numero}: ${porCapitulo(c.numero)}/${MAX_FOTOS_CAPITULO}`,
+                ),
+              ),
+            )
+          : null,
+      ),
+    );
+  }
+
+  /** Diálogo para juntar ou tirar fotografias depois de o livro existir. */
+  async function abrirEscolhaDeFotos() {
+    const disponiveis = escolherNoAcervo();
+    const selecionadas = album.fotos.map((f) => f.imageId);
+    const escolhidas = await dialog('Fotografias do acervo', (close) => [
+      form(
+        (values) => close(values.fotos || []),
+        { submit: 'Guardar escolha', multi: ['fotos'] },
+        escolhaDeFotos(disponiveis, selecionadas),
+      ),
+    ]);
+    if (!escolhidas) return;
+    try {
+      album = escolherFotos(album, disponiveis, escolhidas);
+      await guardarAlbum();
+      toast(
+        `${album.fotos.length} ${album.fotos.length === 1 ? 'fotografia' : 'fotografias'} no álbum.`,
+      );
+      pintar();
+    } catch (error) {
+      toast(explicar(error), 'error');
+    }
+  }
+
+  /** Pranchas do capítulo no editor: a fotografia (se ainda existir) e a legenda. */
+  function pranchasDoCapitulo(numero) {
+    const memorias = memoriaDoAlbum();
+    const fotos = fotosDoCapitulo(album, numero);
+    if (!fotos.length) {
+      return h('p.hint', {}, 'Este capítulo não tem fotografias: a narrativa sai sozinha.');
+    }
+    return h(
+      'section.pranchas',
+      {},
+      h('h3', {}, 'Fotografias do capítulo'),
+      fotos.map((foto) => {
+        const emFalta = fotosEmFalta.has(foto.imageId);
+        return h(
+          'div.prancha',
+          {},
+          emFalta
+            ? h(
+                'div.warning',
+                { role: 'status' },
+                h(
+                  'p',
+                  {},
+                  'A fotografia foi apagada do acervo: o capítulo e a exportação seguem sem ela.',
+                ),
+              )
+            : storedImage(ctx, foto.imageId, `Fotografia de “${foto.titulo || 'memória'}”`, {
+                className: 'prancha-foto',
+                nota: 'A fotografia foi apagada do acervo: o capítulo e a exportação seguem sem ela.',
+              }),
+          h(
+            'label.campo-foto',
+            {},
+            'Legenda',
+            h('input', {
+              type: 'text',
+              value: legendaEmUso(foto, memorias),
+              maxlength: 140,
+              onchange: (event) => mudarLegenda(foto.imageId, event.target.value),
+            }),
+          ),
+        );
+      }),
+    );
+  }
 
   function cartaoCategoria(categoria) {
     return h(
@@ -530,6 +860,8 @@ export function render(ctx) {
 
   function blocoAssistente(categoria) {
     const tituloSugerido = `${categoria.nome} — ${perfil().fullName || ''}`.trim();
+    const comAlbum = categoria.id === CATEGORIA_ALBUM;
+    const disponiveis = comAlbum ? escolherNoAcervo() : [];
     const formulario = form(
       async (values) => {
         const fontes = values.fontes || [];
@@ -554,8 +886,16 @@ export function render(ctx) {
             ? dados.chapters.map((c) => ({ numero: c.numero, titulo: c.titulo, resumo: c.resumo }))
             : [];
           aberto = null;
+          if (comAlbum) {
+            album = escolherFotos(albumVazio(), disponiveis, values.fotos || []);
+            await guardarAlbum();
+          }
           tela = { nome: 'livro' };
-          toast('Índice pronto. Escreve os capítulos um a um.');
+          toast(
+            comAlbum && album.fotos.length
+              ? 'Índice pronto. Associa as fotografias aos capítulos.'
+              : 'Índice pronto. Escreve os capítulos um a um.',
+          );
         } catch (error) {
           throw new Error(explicar(error));
         } finally {
@@ -563,7 +903,11 @@ export function render(ctx) {
           pintar();
         }
       },
-      { class: 'sheet', submit: 'Criar e escrever o índice', multi: ['fontes', 'etapas'] },
+      {
+        class: 'sheet',
+        submit: 'Criar e escrever o índice',
+        multi: comAlbum ? ['fontes', 'etapas', 'fotos'] : ['fontes', 'etapas'],
+      },
       field('Título do livro', {
         name: 'titulo',
         value: tituloSugerido,
@@ -603,6 +947,7 @@ export function render(ctx) {
         {},
         'Sem etapas escolhidas entram todas as memórias. O material vai ao servidor só para escrever: não fica lá guardado.',
       ),
+      comAlbum && escolhaDeFotos(disponiveis, []),
     );
     return [
       pageHead(categoria.nome, categoria.descricao),
@@ -630,9 +975,19 @@ export function render(ctx) {
 
   function linhaCapitulo(capitulo) {
     const temTexto = Boolean(capitulo.temTexto || (aberto && aberto.numero === capitulo.numero));
+    const fotos = ehAlbum() ? fotosDoCapitulo(album, capitulo.numero).length : 0;
     return h(
       'li.capitulo-linha',
-      {},
+      ehAlbum()
+        ? {
+            ondragover: (event) => event.preventDefault(),
+            ondrop: (event) => {
+              event.preventDefault();
+              const imageId = event.dataTransfer && event.dataTransfer.getData('text/plain');
+              if (imageId) juntarAoCapítulo(imageId, capitulo.numero);
+            },
+          }
+        : {},
       h(
         'div',
         {},
@@ -649,6 +1004,7 @@ export function render(ctx) {
           capitulo.palavras
             ? h('span', {}, `${capitulo.palavras} palavras`)
             : h('span', {}, 'por escrever'),
+          ehAlbum() && h('span', {}, `${fotos}/${MAX_FOTOS_CAPITULO} fotografias`),
           livro.privado && capitulo.cifrado && h('span', {}, 'selado'),
         ),
       ),
@@ -666,6 +1022,15 @@ export function render(ctx) {
   }
 
   function blocoLivro() {
+    const memorias = memoriaDoAlbum();
+    const fotografiasDaFolha = (numero) =>
+      fotosDoCapitulo(album, numero).map((foto) =>
+        storedImage(ctx, foto.imageId, legendaEmUso(foto, memorias), {
+          className: 'plate',
+          legenda: legendaEmUso(foto, memorias),
+          nota: 'Fotografia já não disponível.',
+        }),
+      );
     const folha = h(
       'article.book',
       {},
@@ -695,6 +1060,7 @@ export function render(ctx) {
               h('p.numeral', { 'aria-hidden': 'true' }, String(c.numero)),
               h('h2', {}, nomeDoCapitulo(c)),
             ),
+            ehAlbum() && fotografiasDaFolha(c.numero),
             paragraphs(c.texto),
           ),
         ),
@@ -726,6 +1092,7 @@ export function render(ctx) {
               h('p', {}, 'Este livro ainda não tem índice. Propõe um a partir do acervo.'),
               button('Escrever o índice', refazerIndice, { kind: 'primary' }),
             ),
+        ehAlbum() && painelDoAlbum(),
         h(
           'div.actions',
           {},
@@ -838,6 +1205,7 @@ export function render(ctx) {
             button('Aprovar capítulo', () => aprovarCapitulo(numero), { kind: 'quiet' }),
         ),
       ),
+      ehAlbum() && pranchasDoCapitulo(numero),
       h(
         'p.hint',
         {},

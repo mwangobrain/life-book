@@ -1190,3 +1190,92 @@ dialog > div:not(.actions) {
   font-size: 1rem;
   line-height: 1.6;
 }
+
+/* Álbum ilustrado — fotografias do acervo (composição local) */
+.album-painel {
+  display: grid;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+  padding-top: var(--s3);
+  border-top: 1px solid var(--border);
+}
+.grelha-fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.foto-escolha {
+  display: grid;
+  gap: 0.375rem;
+  align-content: start;
+  padding: var(--s1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--small);
+  cursor: pointer;
+}
+.foto-escolha .photo img,
+.foto-linha .photo img {
+  width: 100%;
+  height: 7rem;
+  object-fit: cover;
+}
+.foto-texto {
+  display: grid;
+  gap: 0.125rem;
+}
+.fotos-album {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.foto-linha {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--s2);
+  align-items: start;
+  padding: var(--s1) 0;
+  border-bottom: 1px solid var(--border-soft);
+  cursor: grab;
+}
+.foto-dados {
+  display: grid;
+  gap: 0.5rem;
+}
+.campo-foto {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--small);
+}
+.campo-foto input,
+.campo-foto select {
+  width: 100%;
+}
+.pranchas {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+.prancha {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.prancha .photo img {
+  max-height: 20rem;
+  width: auto;
+}
+.book .photo.plate {
+  margin: var(--s2) 0;
+}
+.book .photo.plate figcaption {
+  font-size: var(--small);
+  font-style: italic;
+  color: var(--ink-muted);
+  text-align: center;
+}
