@@ -22,7 +22,7 @@ empacotamento desktop Tauri v2 para Windows, macOS e Linux.
 
 ```
 livro-vivo-v2/
-  app/                      cliente web/desktop (14 rotas, 17 módulos) — entregue por Claude
+  app/                      cliente web/desktop (15 rotas, 18 módulos) — entregue por Claude
   server/                   servidor Node 20 + SQLite (auth, sync, licenças, Livro Web, testes)
   desktop/                  wrapper Tauri v2, ícones, scripts de portátil, build IIFE
   docs/api-contract.md      contrato da API v1.1 (normativo para o adapter do cliente)
@@ -179,6 +179,11 @@ apenas com servidor, desktop, contrato e documentação.
   rotas respondem `503` e a app diz o que falta. Cada pesquisa gasta quatro chamadas à Tavily e uma ao Gemini
   (6 por 15 min por utilizador); cada fonte gasta uma extração e uma proposta (10 por hora por utilizador).
   As páginas atrás de início de sessão não são lidas: a app pede para colar o texto à mão.
+- **Livros com IA**: as 12 categorias, o índice e os capítulos (contrato §14) escrevem-se com o Gemini —
+  **só funcionam com `GEMINI_API_KEY`** no servidor e a conta ligada na app; sem ela as rotas respondem `503 books_unavailable`.
+  Cada índice ou capítulo é uma escrita completa (5 por hora por utilizador, 45 s de limite). Os livros privados
+  (diário, cartas) são selados no dispositivo: o servidor guarda só a cifra, e sem a palavra-passe do envelope não há
+  forma de os abrir. Num livro privado, imprimir ou guardar em ficheiro só inclui os capítulos que abriste nesta sessão.
 - **Pagamento automático**, UI multi-perfil (T3), contas de colaborador com scope (fase 3), Android/APK, OCR/IA
   e PDF nativo ficam fora do v2.
 - **Envelope selado**: a palavra-passe perdida é irrecuperável (não há chave de recuperação); entregar por fora.
@@ -198,6 +203,7 @@ apenas com servidor, desktop, contrato e documentação.
 | Licença | `GET /api/v1/license/public-key`, `POST /api/v1/license/verify` |
 | Admin licenças | `GET/POST /api/v1/admin/licenses`, `GET/PATCH/DELETE /api/v1/admin/licenses/:id`, `POST …/reissue-code`, `DELETE …/activations/:deviceId`, `GET /api/v1/admin/stats` |
 | Livro Web | `GET/POST /api/v1/book/shares`, `PATCH/DELETE /api/v1/book/shares/:id`, `POST /api/v1/book/public/:id/unlock`, `GET /api/v1/book/public/:id/content`, `GET /book/:id` (HTML) |
+| Livros | `GET /api/v1/books/categories` (público), `GET/POST /api/v1/books`, `GET/PATCH/DELETE /api/v1/books/:id`, `POST /api/v1/books/:id/outline`, `POST /api/v1/books/:id/chapters/:n/generate`, `PATCH /api/v1/books/:id/chapters/:n` (§14) |
 | Vida Digital | `POST /api/v1/vida/search`, `GET /api/v1/vida/searches`, `GET/DELETE /api/v1/vida/searches/:id`, `PATCH /api/v1/vida/findings/:id` (§12); `GET/POST /api/v1/vida/sources`, `GET/PATCH/DELETE /api/v1/vida/sources/:id`, `POST …/approve`, `POST …/reject`, `GET …/:id` (§13) |
 
 Contrato completo, códigos de erro e regras de validação: [`docs/api-contract.md`](docs/api-contract.md).
