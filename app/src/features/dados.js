@@ -9,6 +9,8 @@ import { restoreSnapshot } from '../core/merge.js';
 import { WrongPasswordError } from '../core/crypto.js';
 import { formatDateTime, today } from '../core/dates.js';
 import { saveFile, requestPersistence } from '../services/platform.js';
+import { saveSession } from '../storage/prefs.js';
+import { uid } from '../core/text.js';
 
 const JSON_TYPE = 'application/json';
 
@@ -59,13 +61,38 @@ async function restore(ctx, file) {
     throw e;
   }
   const { memories, people, bens } = content.snapshot;
+  const plan = restorePlan(await ctx.repo.accounts(), content.snapshot, ctx.profileId);
   const ok = await confirmAction(
-    'Restaurar esta cópia?',
-    `Traz ${memories.length} memórias, ${people.length} pessoas e ${bens.length} bens. ` +
-      'Junta-se ao que já tens: nada do que existe é apagado.',
-    'Restaurar',
+    plan.mode === 'novo' ? 'Abrir esta cópia noutro perfil?' : 'Restaurar esta cópia?',
+    plan.mode === 'novo'
+      ? `Esta cópia é do livro de ${plan.name}. Traz ${memories.length} memórias, ` +
+          `${people.length} pessoas e ${bens.length} bens, e abre num perfil novo — ` +
+          `o perfil que está aberto agora fica como está.`
+      : `Traz ${memories.length} memórias, ${people.length} pessoas e ${bens.length} bens. ` +
+          'Junta-se ao que já tens: nada do que existe é apagado.',
+    plan.mode === 'novo' ? 'Abrir noutro perfil' : 'Restaurar',
   );
   if (!ok) return;
+  if (plan.mode === 'novo') {
+    const current = (await ctx.repo.accounts()).find((a) => a.id === ctx.profileId) || {};
+    const conta = {
+      id: uid('pf'),
+      name: plan.name,
+      passwordAlgo: current.passwordAlgo,
+      passwordIterations: current.passwordIterations,
+      passwordSalt: current.passwordSalt,
+      passwordHash: current.passwordHash,
+    };
+    await ctx.repo.createAccount(conta, content.snapshot, { blobs: content.blobs });
+    if (content.legacyWill) {
+      await ctx.repo.setDevice(`legacyWill:${conta.id}`, content.legacyWill);
+    }
+    saveSession(conta.id);
+    toast(`Cópia aberta no perfil de ${plan.name}.`);
+    location.hash = '';
+    location.reload();
+    return;
+  }
   await ctx.repo.mergeWith((local) => restoreSnapshot(local, content.snapshot), {
     blobs: content.blobs,
     origin: 'local',
@@ -74,6 +101,22 @@ async function restore(ctx, file) {
     await ctx.repo.setDevice(`legacyWill:${ctx.profileId}`, content.legacyWill);
   }
   toast('Cópia restaurada.');
+}
+
+/**
+ * O que fazer com uma cópia: se o perfil da cópia já existe neste dispositivo,
+ * junta-se a ele; se não existe, abre-se num perfil novo (o erro antigo era
+ * deitar os registos no perfil aberto).
+ * @param {Array<{id: string}>} accounts
+ * @param {object} snapshot
+ */
+export function restorePlan(accounts, snapshot, profileId) {
+  const doPerfil = snapshot?.profile?.[0];
+  if (!doPerfil) return { mode: 'juntar', name: '' };
+  const existe = accounts.some((a) => a.id === doPerfil.id);
+  const mesmoAberto = doPerfil.id === profileId;
+  if (existe || mesmoAberto) return { mode: 'juntar', name: doPerfil.fullName };
+  return { mode: 'novo', name: doPerfil.fullName || 'sem nome' };
 }
 
 function backupSection(ctx, v1Backup) {
