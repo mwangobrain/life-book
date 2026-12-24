@@ -199,24 +199,31 @@ function applyTriage(candidates, triage) {
       .map((item) => [item.id, item]),
   );
   const kept = [];
-  let discarded = 0;
+  let homonimos = 0;
   candidates.forEach((candidate, i) => {
     const verdict = byId.get(`i${i + 1}`);
     if (!verdict) {
       kept.push(candidate);
       return;
     }
-    if (verdict.outro === true) {
-      discarded += 1;
-      return;
-    }
-    kept.push({
+    const base = {
       ...candidate,
       tipo: TIPOS.includes(verdict.tipo) ? verdict.tipo : candidate.tipo,
       resumo: trim(verdict.resumo, 500) || candidate.resumo,
-    });
+    };
+    if (verdict.outro === true) {
+      // Um provável homónimo não se esconde: fica na lista, sinalizado, para o
+      // utilizador poder verificá-lo e marcá-lo como falso.
+      homonimos += 1;
+      kept.push({
+        ...base,
+        resumo: trim(`Provável homónimo — outra pessoa com o mesmo nome. ${base.resumo}`, 500),
+      });
+      return;
+    }
+    kept.push(base);
   });
-  return { kept, discarded };
+  return { kept, discarded: 0, homonimos };
 }
 
 /**

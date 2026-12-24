@@ -64,7 +64,7 @@ const fakeGemini = (itens = [], sintese = 'Três resultados públicos sobre a me
 const TRIAGE = [
   { id: 'i1', tipo: 'perfil', resumo: 'Perfil profissional de Ana Silva no LinkedIn.', outro: false },
   { id: 'i2', tipo: 'noticia', resumo: 'Notícia de 2025 sobre um prémio de arquitectura.', outro: false },
-  // Terceiro resultado é claramente outra pessoa: sai da lista, mas conta em `discarded`.
+  // Terceiro resultado é provavelmente outra pessoa: fica na lista, sinalizado.
   { id: 'i3', tipo: 'publicacao', resumo: 'Outra pessoa com o mesmo nome.', outro: true },
   { id: 'i4', tipo: 'imagem', resumo: 'Fotografia de Ana Silva num congresso.', outro: false },
 ];
@@ -118,13 +118,13 @@ test('Vida Digital: pesquisa nas quatro frentes, deduplica, triagem e grava', as
     assert.equal(search.fullName, 'Ana Silva');
     assert.equal(search.status, 'pronta');
     assert.equal(search.summary, 'Três resultados públicos sobre a mesma pessoa.');
-    assert.equal(discarded, 1);
-    assert.equal(findings.length, 3);
-    assert.equal(search.counts.total, 3);
-    assert.equal(search.counts.porMarcar, 3);
+    assert.equal(discarded, 0);
+    assert.equal(findings.length, 4);
+    assert.equal(search.counts.total, 4);
+    assert.equal(search.counts.porMarcar, 4);
 
     const tipos = findings.map((f) => f.tipo);
-    assert.deepEqual(tipos, ['perfil', 'noticia', 'imagem']);
+    assert.deepEqual(tipos, ['perfil', 'noticia', 'publicacao', 'imagem']);
     const perfil = findings[0];
     assert.equal(perfil.fonte, 'LinkedIn');
     assert.equal(perfil.dominio, 'linkedin.com');
@@ -132,12 +132,11 @@ test('Vida Digital: pesquisa nas quatro frentes, deduplica, triagem e grava', as
     assert.equal(perfil.resumo, 'Perfil profissional de Ana Silva no LinkedIn.');
     assert.ok(perfil.url.startsWith('https://'));
     assert.ok(findings[1].dataPublicacao.startsWith('2025-03-04'));
-    assert.equal(findings[2].imagemUrl, 'https://cdn.exemplo.ao/ana-silva.jpg');
-    // O resultado do homónimo não foi guardado.
-    assert.equal(
-      findings.some((f) => f.url.includes('entrevista-ana-silva')),
-      false,
-    );
+    // O provável homónimo fica guardado e marcado no resumo, para poder ser verificado.
+    const homonimo = findings.find((f) => f.resumo.startsWith('Provável homónimo'));
+    assert.ok(homonimo, 'o provável homónimo devia continuar na lista');
+    assert.equal(homonimo.veredicto, '');
+    assert.equal(findings[3].imagemUrl, 'https://cdn.exemplo.ao/ana-silva.jpg');
     assert.ok(findings.every((f) => f.id.startsWith('vf_')));
     assert.equal(search.id.startsWith('vs_'), true);
   } finally {
@@ -159,11 +158,11 @@ test('Vida Digital: listar, abrir, marcar e apagar', async () => {
     assert.equal(list.status, 200);
     assert.equal(list.body.searches.length, 1);
     assert.equal(list.body.searches[0].id, search.id);
-    assert.equal(list.body.searches[0].counts.total, 3);
+    assert.equal(list.body.searches[0].counts.total, 4);
 
     const one = await srv.request('GET', `/vida/searches/${search.id}`, { token: user.accessToken });
     assert.equal(one.status, 200);
-    assert.equal(one.body.findings.length, 3);
+    assert.equal(one.body.findings.length, 4);
 
     const marked = await srv.request('PATCH', `/vida/findings/${findings[0].id}`, {
       token: user.accessToken,
@@ -178,7 +177,7 @@ test('Vida Digital: listar, abrir, marcar e apagar', async () => {
     });
     assert.equal(reloaded.body.findings[0].veredicto, 'verdadeiro');
     assert.equal(reloaded.body.search.counts.verdadeiro, 1);
-    assert.equal(reloaded.body.search.counts.porMarcar, 2);
+    assert.equal(reloaded.body.search.counts.porMarcar, 3);
 
     const cleared = await srv.request('PATCH', `/vida/findings/${findings[0].id}`, {
       token: user.accessToken,

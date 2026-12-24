@@ -528,7 +528,9 @@ Módulo §2.11/T7 da especificação. O utilizador escreve o nome completo (e, s
 
 **Fornecedores.** Pesquisa: [Tavily](https://tavily.com) (`TAVILY_API_KEY`). Triagem: Gemini (`GEMINI_API_KEY`, modelo em `GEMINI_MODEL`). **Sem as duas chaves a rota responde `503 vida_unavailable` com `details.missing`** — o servidor nunca inventa resultados. Se só a triagem falhar, a pesquisa é gravada com `status: "parcial"` e os resumos são apenas o trecho devolvido pela pesquisa.
 
-**Limites.** Até 60 achados por pesquisa (`VIDA_MAX_FINDINGS`), 6 pesquisas por 15 minutos por utilizador, 15 s de espera por chamada à Tavily e 25 s ao Gemini. Só se guardam endereços `http(s)` — `javascript:`, `data:` e afins são descartados. Nunca se guarda conteúdo de perfis privados: o que entra é o resultado público que o fornecedor devolveu.
+**Homónimos.** Quando a triagem conclui que um resultado é provavelmente outra pessoa com o mesmo nome, o achado **não é removido**: entra na lista com o resumo começado por `Provável homónimo —` e sem veredicto, para o utilizador o poder verificar e marcar como falso. Por isso `discarded` é sempre `0` (mantém-se o campo por compatibilidade).
+
+**Limites.** Até 60 achados por pesquisa (`VIDA_MAX_FINDINGS`), 6 pesquisas por 15 minutos por utilizador, 15 s de espera por chamada à Tavily (`VIDA_TAVILY_TIMEOUT_MS`) e 25 s ao Gemini (`VIDA_GEMINI_TIMEOUT_MS`; em produção convém 45 s — o modelo `gemini-3-flash-preview` demora ~12 s com 26 achados). Só se guardam endereços `http(s)` — `javascript:`, `data:` e afins são descartados. Nunca se guarda conteúdo de perfis privados: o que entra é o resultado público que o fornecedor devolveu.
 
 **Frentes.** `perfil` (domínios de redes sociais e currículos), `noticia` (`topic: news`), `publicacao` (artigos, entrevistas, livros, prémios) e `imagem` (fotografias com descrição). Resultados repetidos (mesmo endereço, ou mesmo título no mesmo domínio) são fundidos antes da triagem.
 
