@@ -329,8 +329,9 @@ const CSS_EXPORT = `
  */
 export function livroEmHtml({ livro, capitulos = [], autor = '' }) {
   const escritos = capitulos.filter((c) => textos(c.texto));
+  // O <ol> já numera: repetir o número aqui dava "1. 1. A casa".
   const indice = escritos
-    .map((c) => `<li>${escapar(c.numero)}. ${escapar(c.titulo || `Capítulo ${c.numero}`)}</li>`)
+    .map((c) => `<li>${escapar(c.titulo || `Capítulo ${c.numero}`)}</li>`)
     .join('\n');
   const corpo = escritos
     .map(

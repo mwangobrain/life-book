@@ -137,6 +137,8 @@ describe('Biblioteca: exportação', () => {
     expect(html).toContain('<title>Para os netos</title>');
     expect(html).toContain('Ana Silva');
     expect(html).toContain('A casa do quintal');
+    // O índice numera com <ol>: o número não se repete dentro do item.
+    expect(html).toContain('<li>A casa do quintal</li>');
     expect(html).toContain('<p>Segundo parágrafo.</p>');
     expect(html).not.toContain('2. Vazio');
     expect(html).toContain('@page');
