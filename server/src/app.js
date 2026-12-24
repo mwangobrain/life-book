@@ -19,7 +19,9 @@ import * as licenseRoutes from './routes/license.js';
 import * as adminRoutes from './routes/admin.js';
 import * as bookRoutes from './routes/book.js';
 import * as vidaRoutes from './routes/vida.js';
+import * as vidaSourceRoutes from './routes/vida-sources.js';
 import { createVidaService } from './vida/index.js';
+import { createSourcesService } from './vida/sources.js';
 import { applySchema } from './schema.js';
 
 function compilePath(pattern) {
@@ -53,6 +55,9 @@ function health(ctx) {
 export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter(), vidaProviders }) {
   applySchema(db);
   const vida = createVidaService({ config, providers: vidaProviders });
+  const sources = createSourcesService({ config, providers: vidaProviders });
+  // O documento viaja em base64 (§13), por isso esta rota aceita um corpo maior que o normal.
+  const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
 
   const defs = [
     ['GET', '/api/v1/health', health, { rate: 'publicRead' }],
@@ -91,6 +96,19 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
     ['GET', '/api/v1/vida/searches/:id', vidaRoutes.getSearch, { auth: 'user' }],
     ['PATCH', '/api/v1/vida/findings/:id', vidaRoutes.patchFinding, { auth: 'user' }],
     ['DELETE', '/api/v1/vida/searches/:id', vidaRoutes.deleteSearch, { auth: 'user' }],
+
+    [
+      'POST',
+      '/api/v1/vida/sources',
+      vidaSourceRoutes.createSource,
+      { auth: 'user', rate: 'vidaSources', maxBodyBytes: sourceBodyBytes },
+    ],
+    ['GET', '/api/v1/vida/sources', vidaSourceRoutes.listSources, { auth: 'user' }],
+    ['GET', '/api/v1/vida/sources/:id', vidaSourceRoutes.getSource, { auth: 'user' }],
+    ['PATCH', '/api/v1/vida/sources/:id', vidaSourceRoutes.patchSource, { auth: 'user' }],
+    ['POST', '/api/v1/vida/sources/:id/approve', vidaSourceRoutes.approveSource, { auth: 'user' }],
+    ['POST', '/api/v1/vida/sources/:id/reject', vidaSourceRoutes.rejectSource, { auth: 'user' }],
+    ['DELETE', '/api/v1/vida/sources/:id', vidaSourceRoutes.deleteSource, { auth: 'user' }],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({
@@ -155,6 +173,7 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
         ip: clientIp(req, config),
         requestId,
         vida,
+        sources,
       };
       ctx.applyRate = makeRateApplier(ctx);
       if (!config.rateLimitDisabled) {
@@ -183,7 +202,13 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
       params[key] = decodeURIComponent(match[i + 1]);
     });
 
-    const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readJsonBody(req, config) : {};
+    const bodyLimit =
+      route.opts.maxBodyBytes && route.opts.maxBodyBytes > config.maxBodyBytes
+        ? { ...config, maxBodyBytes: route.opts.maxBodyBytes }
+        : config;
+    const body = ['POST', 'PUT', 'PATCH'].includes(req.method)
+      ? await readJsonBody(req, bodyLimit)
+      : {};
 
     const ctx = {
       req,
@@ -200,6 +225,7 @@ export function createApp({ config, db, keys, limiter = new SlidingWindowLimiter
       user: null,
       rateHeaders: {},
       vida,
+      sources,
     };
     ctx.applyRate = makeRateApplier(ctx);
 
