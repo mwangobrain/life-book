@@ -482,3 +482,255 @@ test('Livros: cada utilizador só vê e altera os seus', async () => {
     await srv.stop();
   }
 });
+
+test('Livros: Melhorar reescreve o rascunho do autor e não grava nada', async () => {
+  const gemini = fakeGemini();
+  const srv = await startTestServer({ booksProviders: { gemini } });
+  try {
+    const user = await registerUser(srv);
+    const { id } = await livroComIndice(srv, user.accessToken);
+    const rascunho = [
+      '1974: cheguei a Luanda com uma mala de cartão.',
+      '- o primo à espera no aeroporto',
+      '- a casa da tia na rua sem nome',
+    ].join('\n');
+    const res = await srv.request('POST', `/books/${id}/chapters/1/improve`, {
+      token: user.accessToken,
+      body: {
+        instrucao: 'Conta a chegada em tom de conversa, sem pressa.',
+        rascunho,
+        material: {
+          memorias: [{ titulo: 'A mala de cartão', narrativa: 'Levava só a mala e o nome do primo.' }],
+        },
+      },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.chapter.guardado, false, 'nada é gravado até o autor guardar');
+    assert.equal(res.body.chapter.estado, 'vazio', 'o estado do capítulo não muda');
+    assert.ok(res.body.chapter.palavras > 100);
+    assert.match(res.body.chapter.texto, /A casa tinha um quintal/);
+    assert.deepEqual(res.body.usado, { rascunho: true, instrucao: true });
+
+    // O prompt leva o texto do autor, o pedido, o material e a marca de ficção.
+    const prompt = gemini.calls[1];
+    assert.match(prompt, /a mala de cartão/);
+    assert.match(prompt, /o primo à espera no aeroporto/);
+    assert.match(prompt, /tom de conversa, sem pressa/);
+    assert.match(prompt, /Levava só a mala/);
+    assert.match(prompt, /\[ficção\]/);
+
+    // Nada do rascunho fica na base de dados, nem a contagem, nem o estado.
+    const linha = srv.db
+      .prepare('SELECT texto, palavras, estado FROM book_chapters WHERE book_id = ? AND numero = 1')
+      .get(id);
+    assert.equal(linha.texto, '');
+    assert.equal(linha.palavras, 0);
+    assert.equal(linha.estado, 'vazio');
+    const livro = await srv.request('GET', `/books/${id}`, { token: user.accessToken });
+    assert.equal(livro.body.book.estado, 'rascunho');
+    assert.equal(livro.body.chapters[0].texto, '');
+    const guardado = JSON.stringify(srv.db.prepare('SELECT * FROM book_chapters').all());
+    assert.doesNotMatch(guardado, /mala de cartão/);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test('Livros: Melhorar sem rascunho parte do texto guardado do capítulo', async () => {
+  const gemini = fakeGemini();
+  const srv = await startTestServer({ booksProviders: { gemini } });
+  try {
+    const user = await registerUser(srv);
+    const { id } = await livroComIndice(srv, user.accessToken);
+    const gerado = await srv.request('POST', `/books/${id}/chapters/1/generate`, {
+      token: user.accessToken,
+      body: {},
+    });
+    assert.equal(gerado.status, 200);
+
+    const res = await srv.request('POST', `/books/${id}/chapters/1/improve`, {
+      token: user.accessToken,
+      body: { instrucao: 'Passa a cena do poço para o segundo parágrafo.' },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.chapter.guardado, false);
+    assert.deepEqual(res.body.usado, { rascunho: false, instrucao: true });
+    const prompt = gemini.calls[2];
+    assert.match(prompt, /A casa tinha um quintal/, 'o texto guardado é a base');
+    assert.match(prompt, /Passa a cena do poço para o segundo parágrafo/);
+    assert.match(gemini.calls[2], /Texto atual do capítulo:/);
+
+    // O texto guardado continua o mesmo: melhorar não substitui nada.
+    const linha = srv.db
+      .prepare('SELECT texto, estado FROM book_chapters WHERE book_id = ? AND numero = 1')
+      .get(id);
+    assert.match(linha.texto, /A casa tinha um quintal/);
+    assert.equal(linha.estado, 'gerado');
+  } finally {
+    await srv.stop();
+  }
+});
+
+test('Livros: Melhorar exige instrução ou rascunho e respeita os limites de tamanho', async () => {
+  const gemini = fakeGemini();
+  const srv = await startTestServer({ booksProviders: { gemini } });
+  try {
+    const user = await registerUser(srv);
+    const { id } = await livroComIndice(srv, user.accessToken);
+    const melhorar = (body) =>
+      srv.request('POST', `/books/${id}/chapters/1/improve`, { token: user.accessToken, body });
+
+    const vazio = await melhorar({});
+    assert.equal(vazio.status, 422);
+    assert.equal(vazio.body.error.code, 'validation_error');
+    assert.match(vazio.body.error.message, /o que queres melhorar/i);
+    assert.ok(vazio.body.error.details.fields.instrucao);
+
+    const branco = await melhorar({ instrucao: '   ', rascunho: '\n\n' });
+    assert.equal(branco.status, 422, 'espaços em branco não contam como pedido');
+
+    const instrucaoLonga = await melhorar({ instrucao: 'a'.repeat(601) });
+    assert.equal(instrucaoLonga.status, 422);
+    assert.match(instrucaoLonga.body.error.details.fields.instrucao, /600/);
+
+    const rascunhoGrande = await melhorar({
+      rascunho: Array.from({ length: 2501 }, () => 'palavra').join(' '),
+    });
+    assert.equal(rascunhoGrande.status, 422);
+    assert.match(rascunhoGrande.body.error.details.fields.rascunho, /2500/);
+
+    const tipos = await melhorar({ instrucao: 7, rascunho: { texto: 'x' } });
+    assert.equal(tipos.status, 422);
+    assert.ok(tipos.body.error.details.fields.instrucao);
+
+    // Um capítulo sem texto e só com instrução não tem por onde reescrever.
+    const semTexto = await melhorar({ instrucao: 'Mais detalhe, por favor.' });
+    assert.equal(semTexto.status, 422);
+    assert.match(semTexto.body.error.message, /Escreve ou gera o capítulo/);
+
+    // Nos limites exatos, entra.
+    const noLimite = await melhorar({
+      instrucao: 'b'.repeat(600),
+      rascunho: Array.from({ length: 2500 }, () => 'palavra').join(' '),
+    });
+    assert.equal(noLimite.status, 200, JSON.stringify(noLimite.body));
+
+    // Sem índice, capítulo fora do livro e livro aprovado continuam a ser recusados.
+    const outro = await srv.request('POST', '/books', {
+      token: user.accessToken,
+      body: { categoria: 'memorias-netos', titulo: 'Sem índice', paginas: 40 },
+    });
+    const semIndice = await srv.request(
+      'POST',
+      `/books/${outro.body.book.id}/chapters/1/improve`,
+      { token: user.accessToken, body: { instrucao: 'Melhora.' } },
+    );
+    assert.equal(semIndice.status, 409);
+    assert.equal(semIndice.body.error.code, 'book_no_outline');
+
+    const fora = await melhorar({ instrucao: 'Melhora.' });
+    assert.equal(fora.status, 422, 'o capítulo 1 continua sem texto para reescrever');
+    const capituloFora = await srv.request('POST', `/books/${id}/chapters/26/improve`, {
+      token: user.accessToken,
+      body: { instrucao: 'Melhora.' },
+    });
+    assert.equal(capituloFora.status, 422);
+    const capituloQueNaoExiste = await srv.request('POST', `/books/${id}/chapters/9/improve`, {
+      token: user.accessToken,
+      body: { instrucao: 'Melhora.' },
+    });
+    assert.equal(capituloQueNaoExiste.status, 404);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test('Livros privados: Melhorar devolve o texto e o servidor não guarda nada em claro', async () => {
+  const gemini = fakeGemini();
+  const srv = await startTestServer({ booksProviders: { gemini } });
+  try {
+    const user = await registerUser(srv);
+    const criado = await srv.request('POST', '/books', {
+      token: user.accessToken,
+      body: { categoria: 'diario-privado', titulo: 'Diário', paginas: 30 },
+    });
+    const id = criado.body.book.id;
+    const outline = await srv.request('POST', `/books/${id}/outline`, {
+      token: user.accessToken,
+      body: {},
+    });
+    assert.equal(outline.status, 200);
+
+    // Sem rascunho o servidor não tem texto nenhum: diz ao autor o que fazer.
+    const soInstrucao = await srv.request('POST', `/books/${id}/chapters/1/improve`, {
+      token: user.accessToken,
+      body: { instrucao: 'Mais curto.' },
+    });
+    assert.equal(soInstrucao.status, 422);
+    assert.match(soInstrucao.body.error.message, /livro privado/i);
+
+    const rascunho = 'Hoje fui ao mercado e comprei pão quente.';
+    const res = await srv.request('POST', `/books/${id}/chapters/1/improve`, {
+      token: user.accessToken,
+      body: { instrucao: 'Mais íntimo, para ninguém ler.', rascunho },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.chapter.guardado, false);
+    assert.ok(res.body.chapter.texto.length > 100);
+    assert.equal(res.body.chapter.cifrado, null);
+    assert.match(gemini.calls[1], /pão quente/);
+    assert.match(gemini.calls[1], /Mais íntimo/);
+
+    const linha = srv.db
+      .prepare('SELECT texto, cifrado, palavras, estado FROM book_chapters WHERE book_id = ? AND numero = 1')
+      .get(id);
+    assert.equal(linha.texto, '', 'nada em claro no servidor');
+    assert.equal(linha.cifrado, '');
+    assert.equal(linha.palavras, 0);
+    assert.equal(linha.estado, 'vazio');
+    const guardado = JSON.stringify(srv.db.prepare('SELECT * FROM book_chapters').all());
+    assert.doesNotMatch(guardado, /pão quente/);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test('Livros: Melhorar é do dono e gasta o mesmo limite de 5 escritas por hora', async () => {
+  const gemini = fakeGemini();
+  const srv = await startTestServer({ booksProviders: { gemini }, rateLimitDisabled: false });
+  try {
+    const ana = await registerUser(srv, 'ana@exemplo.ao');
+    const bruno = await registerUser(srv, 'bruno@exemplo.ao');
+    const { id } = await livroComIndice(srv, ana.accessToken);
+
+    // O índice já gastou uma das cinco escritas da hora da Ana.
+    const alheio = await srv.request('POST', `/books/${id}/chapters/1/improve`, {
+      token: bruno.accessToken,
+      body: { instrucao: 'Melhora isto.', rascunho: 'Uma nota qualquer.' },
+    });
+    assert.equal(alheio.status, 404);
+
+    for (const n of [1, 2, 3, 4]) {
+      const res = await srv.request('POST', `/books/${id}/chapters/${n}/improve`, {
+        token: ana.accessToken,
+        body: { instrucao: 'Melhora isto.', rascunho: 'Uma nota qualquer.' },
+      });
+      assert.equal(res.status, 200, `melhoria ${n} devia entrar: ${JSON.stringify(res.body)}`);
+    }
+    const bloqueado = await srv.request('POST', `/books/${id}/chapters/1/improve`, {
+      token: ana.accessToken,
+      body: { instrucao: 'Mais uma.', rascunho: 'Outra nota.' },
+    });
+    assert.equal(bloqueado.status, 429);
+    assert.equal(bloqueado.body.error.code, 'rate_limited');
+
+    // O Bruno tem o seu próprio limite: não herdou o da Ana.
+    const doBruno = await srv.request('POST', `/books/${id}/chapters/1/improve`, {
+      token: bruno.accessToken,
+      body: { instrucao: 'Melhora isto.', rascunho: 'Uma nota qualquer.' },
+    });
+    assert.equal(doBruno.status, 404);
+  } finally {
+    await srv.stop();
+  }
+});
