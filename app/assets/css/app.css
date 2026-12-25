@@ -1545,3 +1545,39 @@ pre.mensagem {
   align-items: center;
   justify-content: space-between;
 }
+
+/* Leitura do mapa: o que as memórias mostram, em palavras. */
+.leitura {
+  display: grid;
+  gap: var(--s2);
+  max-width: 52rem;
+}
+.leitura-lista {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.leitura-lista li {
+  font-family: var(--serif);
+}
+.leitura-convites {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--border);
+}
+.leitura-convites ul {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.leitura-convites li {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+.leitura-convites p {
+  margin: 0;
+  font-family: var(--serif);
+}

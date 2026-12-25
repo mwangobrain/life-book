@@ -1,7 +1,8 @@
 /** Mapa Emocional: gráfico por etapa, frequências e biografia emocional. */
 import { h, svg, live } from '../ui/dom.js';
-import { pageHead, bars, empty, linkButton } from '../ui/components.js';
+import { pageHead, bars, empty, honesty, linkButton } from '../ui/components.js';
 import { stageScores, emotionCounts, emotionalBiography } from '../core/memories.js';
+import { lerMapa } from '../core/leitura.js';
 import { layoutChart } from '../core/chart.js';
 import { ageAt, stageForAge } from '../core/dates.js';
 import { plural } from '../core/text.js';
@@ -85,45 +86,96 @@ export function render(ctx) {
     pageHead('Mapa emocional', 'O que sentiste em cada etapa, a partir das emoções que marcaste.'),
     live(ctx, () => {
       const memories = ctx.repo.all('memories');
-      const counts = emotionCounts(memories);
-      if (!counts.length) {
+      if (!memories.length) {
         return empty(
-          'O mapa desenha-se com as emoções que marcas em cada memória. Ainda não há nenhuma.',
+          'O mapa desenha-se à medida que contares memórias e marcares o que sentiste.',
           linkButton('Contar uma memória', 'pergunta'),
         );
       }
+      const counts = emotionCounts(memories);
       const scores = stageScores(memories);
       const current = stageForAge(ageAt(ctx.repo.profile().birthDate));
+      const leitura = lerMapa(memories, { birthDate: ctx.repo.profile().birthDate });
+      const semEmocoes = !counts.length;
       return [
-        moodChart(scores, current.id),
-        h(
-          'section.bio',
-          {},
-          h('h2', {}, 'Biografia emocional'),
-          emotionalBiography(memories).map((t) => h('p', {}, t)),
-        ),
-        h(
-          'div.columns',
-          {},
-          h(
-            'section',
-            {},
-            h('h2', {}, 'As três mais presentes'),
-            h(
-              'ol.top',
+        semEmocoes
+          ? h(
+              'p.warning',
               {},
-              counts
-                .slice(0, 3)
-                .map((e) =>
-                  h('li', {}, h('b', {}, e.name), ` em ${plural(e.count, 'memória', 'memórias')}`),
-                ),
-            ),
-            h('h2', {}, 'Memórias por etapa'),
-            bars(scores),
+              'O gráfico desenha-se com as emoções que marcas em cada memória. Ainda não marcaste nenhuma — a leitura abaixo mostra o resto.',
+            )
+          : moodChart(scores, current.id),
+        leituraSection(leitura),
+        !semEmocoes &&
+          h(
+            'section.bio',
+            {},
+            h('h2', {}, 'Biografia emocional'),
+            emotionalBiography(memories).map((t) => h('p', {}, t)),
           ),
-          h('section', {}, h('h2', {}, 'Todas as emoções'), bars(counts)),
-        ),
+        !semEmocoes &&
+          h(
+            'div.columns',
+            {},
+            h(
+              'section',
+              {},
+              h('h2', {}, 'As três mais presentes'),
+              h(
+                'ol.top',
+                {},
+                counts
+                  .slice(0, 3)
+                  .map((e) =>
+                    h(
+                      'li',
+                      {},
+                      h('b', {}, e.name),
+                      ` em ${plural(e.count, 'memória', 'memórias')}`,
+                    ),
+                  ),
+              ),
+              h('h2', {}, 'Memórias por etapa'),
+              bars(scores),
+            ),
+            h('section', {}, h('h2', {}, 'Todas as emoções'), bars(counts)),
+          ),
       ];
     }),
+  );
+}
+
+/** A leitura em palavras: padrões, silêncios e perguntas por onde continuar. */
+function leituraSection({ observacoes, convites }) {
+  return h(
+    'section.leitura',
+    {},
+    h('h2', {}, 'O que o mapa mostra'),
+    honesty(
+      'Isto são padrões das memórias que escreveste — não é um diagnóstico nem substitui quem te acompanha.',
+    ),
+    h(
+      'ul.leitura-lista',
+      {},
+      observacoes.map((o) => h('li', { 'data-leitura': o.id }, o.texto)),
+    ),
+    convites.length > 0 &&
+      h(
+        'div.leitura-convites',
+        {},
+        h('h3', {}, 'Por onde continuar'),
+        h(
+          'ul',
+          {},
+          convites.map((c) =>
+            h(
+              'li',
+              {},
+              h('p', {}, c.texto),
+              linkButton('Contar esta', 'pergunta', { etapa: c.etapa }, 'quiet'),
+            ),
+          ),
+        ),
+      ),
   );
 }
