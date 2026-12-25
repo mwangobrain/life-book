@@ -263,11 +263,20 @@ function addColumnIfMissing(db, table, column, definition) {
  * @param {{packagePrices?: object, packageCurrency?: string}} [config]
  */
 export function seedDefaultPackages(db, config = {}) {
-  const count = db.prepare('SELECT COUNT(*) AS c FROM packages').get().c;
-  if (count > 0) return;
-  const now = new Date().toISOString();
   const prices = config.packagePrices || {};
   const moeda = config.packageCurrency || 'AOA';
+  // Uma base que já exista pode ter os pacotes a 0: completa-os com os valores do
+  // ambiente sem tocar em preços que o admin já tenha definido.
+  const fill = db.prepare(
+    'UPDATE packages SET preco_centavos = ?, moeda = ?, atualizado_em = ? WHERE id = ? AND preco_centavos = 0',
+  );
+  const stamp = new Date().toISOString();
+  Object.entries(prices).forEach(([id, cents]) => {
+    if (Number.isInteger(cents) && cents > 0) fill.run(cents, moeda, stamp, id);
+  });
+  const count = db.prepare('SELECT COUNT(*) AS c FROM packages').get().c;
+  if (count > 0) return;
+  const now = stamp;
   const insert = db.prepare(
     `INSERT INTO packages (id, nome, gb, preco_centavos, moeda, ativo, ordem, criado_em, atualizado_em)
      VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,

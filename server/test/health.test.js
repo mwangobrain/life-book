@@ -95,3 +95,32 @@ test('Pacotes: os preços do ambiente são semeados quando a base é nova', asyn
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('Pacotes: uma base já criada recebe os preços do ambiente sem os sobrepor', async () => {
+  const { openDb } = await import('../src/db.js');
+  const { seedDefaultPackages, applySchema } = await import('../src/schema.js');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lv-pkg2-'));
+  const db = openDb(path.join(dir, 'db.sqlite'));
+  applySchema(db, { defaultPackages: false });
+  seedDefaultPackages(db, {});
+  // Preço já definido pelo admin num pacote: não pode ser substituído.
+  db.prepare("UPDATE packages SET preco_centavos = 999 WHERE id = 'pkg_5gb'").run();
+  seedDefaultPackages(db, {
+    packageCurrency: 'AOA',
+    packagePrices: { pkg_1gb: 30000000, pkg_5gb: 120000000, pkg_20gb: 350000000 },
+  });
+  const rows = db.prepare('SELECT id, preco_centavos FROM packages ORDER BY ordem').all();
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.preco_centavos]),
+    [
+      ['pkg_1gb', 30000000],
+      ['pkg_5gb', 999],
+      ['pkg_20gb', 350000000],
+    ],
+  );
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
