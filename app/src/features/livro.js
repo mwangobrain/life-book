@@ -6,6 +6,7 @@ import { storedImage } from '../ui/images.js';
 import { buildBookSections, buildExtraBookSections } from '../core/book.js';
 import { BEM_CATEGORIES } from '../core/constants.js';
 import { formatDate, parseDay } from '../core/dates.js';
+import { quandoAconteceu, ordemDaMemoria } from '../core/memories.js';
 import { webBook } from './livro-web.js';
 
 /** Todos os capítulos com conteúdo, pela ordem do livro. */
@@ -16,19 +17,33 @@ export const chaptersOf = (repo) => [
 
 function memoryEntry(ctx, memory) {
   const by = memory.collaboratorId && ctx.repo.get('collaborators', memory.collaboratorId);
+  const quando = quandoAconteceu(memory);
+  const nota = [memory.place, by && `contado por ${by.name}`].filter(Boolean).join(' · ');
+  const foto = storedImage(ctx, memory.imageId, `Fotografia de “${memory.title}”`, {
+    className: 'entry-photo',
+    legenda: memory.place || '',
+  });
   return h(
-    'article.entry',
+    `article.entry${foto ? '.com-foto' : ''}`,
     {},
-    h('h4.entry-title', {}, memory.title),
-    memory.question && h('p.entry-question', {}, memory.question),
-    paragraphs(memory.narrative),
-    storedImage(ctx, memory.imageId, `Fotografia de “${memory.title}”`),
-    (memory.place || by) &&
+    h(
+      'header.entry-head',
+      {},
+      quando && h('p.kicker', {}, quando),
+      h('h4.entry-title', {}, memory.title),
+    ),
+    h(
+      'div.entry-body',
+      {},
       h(
-        'p.entry-note',
+        'div.entry-text',
         {},
-        [memory.place, by && `contado por ${by.name}`].filter(Boolean).join(', '),
+        memory.question && h('blockquote.entry-question', {}, memory.question),
+        paragraphs(memory.narrative),
+        nota && h('p.entry-note', {}, nota),
       ),
+      foto,
+    ),
   );
 }
 
@@ -40,9 +55,17 @@ function personEntry(person) {
   return h(
     'article.entry',
     {},
-    h('h3.entry-title', {}, person.name),
-    h('p.entry-note', {}, [person.relation, ...dates].filter(Boolean).join(', ')),
-    paragraphs(person.notes),
+    h('header.entry-head', {}, h('h3.entry-title', {}, person.name)),
+    h(
+      'div.entry-body',
+      {},
+      h(
+        'div.entry-text',
+        {},
+        h('p.kicker', {}, [person.relation, ...dates].filter(Boolean).join(' · ')),
+        paragraphs(person.notes),
+      ),
+    ),
   );
 }
 
@@ -50,36 +73,60 @@ function bemEntry(ctx, bem) {
   return h(
     'article.entry',
     {},
-    h('h3.entry-title', {}, bem.label),
+    h('header.entry-head', {}, h('h3.entry-title', {}, bem.label)),
     h(
-      'p.entry-note',
+      'div.entry-body',
       {},
-      [
-        BEM_CATEGORIES[bem.category],
-        bem.acquisition_date && `desde ${formatDate(bem.acquisition_date)}`,
-        bem.is_first && 'o primeiro',
-        bem.is_peak && 'um ponto alto',
-      ]
-        .filter(Boolean)
-        .join(', '),
+      h(
+        'div.entry-text',
+        {},
+        h(
+          'p.kicker',
+          {},
+          [
+            BEM_CATEGORIES[bem.category],
+            bem.acquisition_date && `desde ${formatDate(bem.acquisition_date)}`,
+            bem.is_first && 'o primeiro',
+            bem.is_peak && 'um ponto alto',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+        paragraphs(bem.description),
+      ),
+      storedImage(ctx, bem.imageId, `Fotografia de ${bem.label}`, {
+        className: 'entry-photo',
+      }),
     ),
-    paragraphs(bem.description),
-    storedImage(ctx, bem.imageId, `Fotografia de ${bem.label}`),
   );
 }
 
 function chapter(ctx, c) {
+  const conta =
+    (c.parts || []).reduce((n, p) => n + p.memories.length, 0) +
+    (c.people || []).length +
+    (c.bens || []).length;
+  const etapas = (c.parts || []).map((p) => p.stage.name.toLowerCase());
+  const alcance = etapas.length
+    ? `${etapas.join(' e ')} · ${conta} ${conta === 1 ? 'texto' : 'textos'}`
+    : `${conta} ${conta === 1 ? 'texto' : 'textos'}`;
   return h(
     'section.chapter',
     { 'aria-labelledby': c.id },
     h(
-      'header',
+      'header.chapter-head',
       {},
-      h('p.numeral', { 'aria-hidden': 'true' }, c.numeral),
-      h('h2', { id: c.id }, c.title),
+      h('p.numeral-big', { 'aria-hidden': 'true' }, c.numeral),
+      h(
+        'div',
+        {},
+        h('p.kicker', {}, 'Capítulo'),
+        h('h2', { id: c.id }, c.title),
+        h('p.chapter-lead', {}, alcance),
+      ),
     ),
     (c.parts || []).map((part) => [
-      h('h3', {}, part.stage.name),
+      h('h3.stage-kicker', {}, part.stage.name),
       part.memories.map((m) => memoryEntry(ctx, m)),
     ]),
     (c.people || []).map(personEntry),
@@ -118,20 +165,47 @@ export function render(ctx) {
       const profile = ctx.repo.profile();
       const chapters = chaptersOf(ctx.repo);
       const born = parseDay(profile.birthDate);
+      const memories = ctx.repo.all('memories');
+      const anos = memories
+        .map((m) => parseDay(m.happenedAt))
+        .filter(Boolean)
+        .map((d) => d.getFullYear())
+        .sort((a, b) => a - b);
+      // Capa: a fotografia mais antiga que houver — a cara do começo da história.
+      const capa = [...memories]
+        .filter((m) => m.imageId)
+        .sort((a, b) => ordemDaMemoria(a).localeCompare(ordemDaMemoria(b)))[0];
+      const ate = new Date().getFullYear();
+      const contagem = [
+        born && `desde ${born.getFullYear()}`,
+        `${chapters.length} ${chapters.length === 1 ? 'capítulo' : 'capítulos'}`,
+        `${memories.length} ${memories.length === 1 ? 'memória' : 'memórias'}`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
       return h(
         'article.book',
         {},
         h(
           'header.cover',
           {},
-          h('p', {}, 'O Livro Vivo de'),
-          h('h1', { tabindex: '-1' }, profile.fullName),
-          born && h('p', {}, `Uma história que começa em ${born.getFullYear()}`),
+          h('p.masthead', {}, h('span', {}, 'O Livro Vivo'), h('span', {}, 'Memórias')),
+          capa &&
+            storedImage(ctx, capa.imageId, `Fotografia de “${capa.title}”`, {
+              className: 'cover-photo',
+            }),
           h(
-            'div.actions.no-print',
+            'div.cover-title',
             {},
-            chapters.length > 0 &&
-              button('Imprimir ou guardar em PDF', () => window.print(), { kind: 'primary' }),
+            h('p.kicker', {}, 'A história de'),
+            h('h1', { tabindex: '-1' }, profile.fullName),
+            h('p.cover-meta', {}, contagem),
+            h(
+              'div.actions.no-print',
+              {},
+              chapters.length > 0 &&
+                button('Imprimir ou guardar em PDF', () => window.print(), { kind: 'primary' }),
+            ),
           ),
         ),
         chapters.length
@@ -139,6 +213,7 @@ export function render(ctx) {
               h(
                 'nav.contents',
                 { 'aria-label': 'Capítulos' },
+                h('p.kicker', {}, 'Neste número'),
                 h(
                   'ol',
                   {},
@@ -146,7 +221,7 @@ export function render(ctx) {
                     h(
                       'li',
                       {},
-                      h('span', { 'aria-hidden': 'true' }, c.numeral),
+                      h('span.num', { 'aria-hidden': 'true' }, c.numeral),
                       h(
                         'button.link',
                         {
@@ -160,6 +235,23 @@ export function render(ctx) {
                 ),
               ),
               chapters.map((c) => chapter(ctx, c)),
+              h(
+                'footer.colophon',
+                {},
+                h('p', {}, 'Composto com O Livro Vivo'),
+                h(
+                  'p',
+                  {},
+                  [
+                    anos.length
+                      ? `Memórias de ${anos[0]}${
+                          anos[0] === anos[anos.length - 1] ? '' : ` a ${anos[anos.length - 1]}`
+                        }`
+                      : `Compilado em ${ate}`,
+                    'feito a partir das memórias, pessoas e bens que guardaste',
+                  ].join(' · '),
+                ),
+              ),
             ]
           : h(
               'div.empty',

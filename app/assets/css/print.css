@@ -35,12 +35,62 @@
     line-height: 1.6;
   }
   .cover {
-    height: 235mm;
+    height: auto;
     min-height: 0;
-    padding: 0;
+    padding: 0 0 10mm;
     border: 0;
-    text-align: center;
-    justify-items: center;
+    text-align: left;
+    justify-items: start;
+  }
+  .cover .cover-photo img {
+    max-height: 120mm;
+  }
+  .cover .cover-photo figcaption {
+    display: none;
+  }
+  .cover-title {
+    padding-top: 6mm;
+  }
+  .masthead {
+    border-top: 2pt double #000;
+    border-bottom: 0.5pt solid #000;
+  }
+  .numeral-big,
+  .contents .num {
+    color: #000;
+  }
+  .kicker,
+  .chapter-lead,
+  .stage-kicker,
+  .cover-meta,
+  .entry-note,
+  .entry-photo figcaption,
+  .colophon {
+    color: #333;
+  }
+  .chapter-head {
+    break-before: page;
+    break-after: avoid;
+  }
+  .contents {
+    break-after: page;
+  }
+  .entry.com-foto .entry-body {
+    display: block;
+  }
+  .entry-photo {
+    margin: 4mm 0;
+  }
+  .entry-photo img {
+    max-height: 100mm;
+    width: auto;
+    max-width: 100%;
+  }
+  .entry-text p:first-of-type::first-letter {
+    color: #000;
+  }
+  .colophon {
+    break-before: page;
   }
   .chapter {
     break-before: page;
