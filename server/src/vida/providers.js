@@ -142,3 +142,45 @@ export async function geminiJson({ apiKey, model, prompt, timeoutMs = 25000, fet
     throw new ProviderError('invalid', 0, 'O Gemini devolveu uma resposta ilegível.');
   }
 }
+
+/**
+ * Uma chamada ao Gemini com um áudio em base64: devolve o texto transcrito (§16).
+ * O áudio segue como `inlineData` — o mesmo ficheiro pode ir até 20 MB, o limite da API.
+ * @returns {Promise<string>}
+ */
+export async function geminiTranscribe({
+  apiKey,
+  model,
+  audioBase64,
+  mimeType,
+  prompt,
+  timeoutMs = 45000,
+  fetchFn = fetch,
+}) {
+  if (!apiKey) throw new ProviderError('missing_key', 0, 'Falta a chave do Gemini.');
+  const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`;
+  const data = await fetchJson(url, {
+    headers: { 'x-goog-api-key': apiKey },
+    body: {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { inlineData: { mimeType, data: audioBase64 } },
+            { text: prompt },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0 },
+    },
+    timeoutMs,
+    fetchFn,
+  });
+  const text =
+    data?.candidates?.[0]?.content?.parts
+      ?.map((p) => (typeof p.text === 'string' ? p.text : ''))
+      .join('')
+      .trim() || '';
+  if (!text) throw new ProviderError('invalid', 0, 'O Gemini não devolveu texto para este áudio.');
+  return text;
+}

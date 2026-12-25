@@ -63,6 +63,16 @@ export const errors = {
   ) => new ApiError(422, 'source_extraction_failed', message),
   sourceLocked: (message = 'Esta fonte já foi aprovada ou rejeitada.') =>
     new ApiError(409, 'source_locked', message),
+  transcribeUnavailable: (missing) =>
+    new ApiError(
+      503,
+      'transcribe_unavailable',
+      'A transcrição de voz não está configurada no servidor.',
+      { missing, message: 'A transcrição precisa da chave do Gemini (GEMINI_API_KEY).' },
+    ),
+  voiceEmpty: (
+    message = 'Não percebi fala nesta gravação. Tenta outra vez, mais perto do microfone.',
+  ) => new ApiError(422, 'voice_empty', message),
   booksUnavailable: (missing) =>
     new ApiError(503, 'books_unavailable', 'A escrita automática de livros não está configurada no servidor.', {
       missing,

@@ -3,7 +3,7 @@
  * Nunca guarda dados do utilizador nem respostas da API.
  * Ficheiro gerado por `npm run build` a partir de scripts/sw.template.js.
  */
-const VERSION = '05c12a152fec';
+const VERSION = 'e90d81a9919d';
 const PREFIX = 'livro-vivo-shell-';
 const CACHE = PREFIX + VERSION;
 const SHELL = [
@@ -69,7 +69,8 @@ const SHELL = [
   "src/ui/feedback.js",
   "src/ui/forms.js",
   "src/ui/images.js",
-  "src/ui/shell.js"
+  "src/ui/shell.js",
+  "src/ui/voz.js"
 ];
 const SHELL_URLS = new Set(SHELL.map((path) => new URL(path, self.registration.scope).href));
 

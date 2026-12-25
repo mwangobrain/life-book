@@ -69,6 +69,10 @@ export function loadConfig(env = process.env) {
     bookGeminiTimeoutMs: intOr(env.BOOK_GEMINI_TIMEOUT_MS, 45000),
     bookMaxMaterialChars: intOr(env.BOOK_MAX_MATERIAL_CHARS, 40000),
     bookMaxChapterWords: intOr(env.BOOK_MAX_CHAPTER_WORDS, 2500),
+    // Voz para texto (§16): gravação ou ficheiro de áudio transcrito pelo Gemini.
+    transcribeGeminiTimeoutMs: intOr(env.TRANSCRIBE_GEMINI_TIMEOUT_MS, 45000),
+    transcribeMaxBytes: intOr(env.TRANSCRIBE_MAX_BYTES, 12 * 1024 * 1024),
+    transcribeMaxChars: intOr(env.TRANSCRIBE_MAX_CHARS, 20000),
 
     // Camada comercial (§15): pedidos, comprovativos e entrega de credenciais.
     comprovativosDir: path.resolve(

@@ -208,6 +208,10 @@ export function createApi({
       authed(`/books/${encodeURIComponent(id)}/chapters/${numero}`, { method: 'PATCH', body }),
     deleteBook: (id) => authed(`/books/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+    // Voz para texto (§16): o áudio vai em base64 e o servidor devolve o texto.
+    // Um áudio longo pode levar perto de um minuto a transcrever.
+    transcribeAudio: (body) => authed('/transcribe', { method: 'POST', body, timeoutMs: 120000 }),
+
     // Painel comercial (§15): só com um Bearer de administrador.
     adminRequests: (query = '') => authed(`/admin/license-requests${query}`),
     adminRequest: async (id) =>

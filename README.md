@@ -248,6 +248,7 @@ apenas com servidor, desktop, contrato e documentação.
 | Livros | `GET /api/v1/books/categories` (público), `GET/POST /api/v1/books`, `GET/PATCH/DELETE /api/v1/books/:id`, `POST /api/v1/books/:id/outline`, `POST /api/v1/books/:id/chapters/:n/generate`, `POST /api/v1/books/:id/chapters/:n/improve`, `PATCH /api/v1/books/:id/chapters/:n` (§14) |
 | Comercial (público) | `GET /api/v1/public/packages`, `POST /api/v1/license-requests`, `GET /api/v1/license-requests/:id`, `GET …/:id/recibo` (HTML), `POST …/:id/comprovativo` (§15) |
 | Admin comercial | `GET /api/v1/admin/license-requests`, `GET …/:id`, `GET …/:id/comprovativo`, `POST …/{pay,approve,reject,resend}`, `GET/POST /api/v1/admin/packages`, `PATCH/DELETE …/packages/:id`, `GET /api/v1/admin/accounts`, `PATCH …/accounts/:id`, `POST …/accounts/:id/reset-password`, `GET/PATCH /api/v1/admin/settings`, `GET /api/v1/admin/audit` (§15) |
+| Voz para texto | `POST /api/v1/transcribe` (§16) |
 | Vida Digital | `POST /api/v1/vida/search`, `GET /api/v1/vida/searches`, `GET/DELETE /api/v1/vida/searches/:id`, `PATCH /api/v1/vida/findings/:id` (§12); `GET/POST /api/v1/vida/sources`, `GET/PATCH/DELETE /api/v1/vida/sources/:id`, `POST …/approve`, `POST …/reject`, `GET …/:id` (§13) |
 
 Contrato completo, códigos de erro e regras de validação: [`docs/api-contract.md`](docs/api-contract.md).

@@ -293,6 +293,38 @@ input[type='range'] {
   flex-wrap: wrap;
   gap: 0 var(--s2);
 }
+/* Voz para texto (§16): a linha de gravação por baixo do campo «O que aconteceu». */
+.voz {
+  display: grid;
+  gap: var(--s1);
+  margin-top: calc(-1 * var(--s2));
+  padding: var(--s2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.voz-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+.voz .clock {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--danger);
+}
+.voz .clock:empty {
+  display: none;
+}
+.voz-ficheiro {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.voz-nota {
+  margin: 0;
+}
 .form-error:empty {
   display: none;
 }

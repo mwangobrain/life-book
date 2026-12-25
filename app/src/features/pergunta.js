@@ -4,6 +4,7 @@ import { pageHead } from '../ui/components.js';
 import { field, form, choices, button, readForm, checkbox } from '../ui/forms.js';
 import { toast, confirmAction } from '../ui/feedback.js';
 import { photoFrom, storedImage } from '../ui/images.js';
+import { voiceInput } from '../ui/voz.js';
 import { STAGES, EMOTIONS, QUESTIONS, stageById } from '../core/constants.js';
 import { createMemory } from '../core/memories.js';
 import { ageAt, stageForAge } from '../core/dates.js';
@@ -52,6 +53,29 @@ export function render(ctx, params) {
     const { photo, ...values } = read(); // eslint-disable-line no-unused-vars
     ctx.drafts.set('memory', { ...values, question: QUESTIONS[stage][index] });
   }
+
+  // «O que aconteceu» aceita escrita, gravação no momento e ficheiro de áudio (§16):
+  // o texto transcrito entra no campo e o autor revê-o antes de guardar.
+  const narrativa = field('O que aconteceu', {
+    name: 'narrative',
+    as: 'textarea',
+    rows: 10,
+    required: true,
+    maxlength: 200000,
+    value: start.narrative,
+    hint: 'Escreve como quem conta a alguém. O que se via, ouvia e cheirava ajuda a trazer o resto.',
+  });
+  const narrativaArea = narrativa.querySelector('textarea');
+  const voz = voiceInput({
+    api: () => (ctx.sync ? ctx.sync.api() : null),
+    onText: (texto) => {
+      const atual = narrativaArea.value.trimEnd();
+      narrativaArea.value = atual ? `${atual}\n\n${texto}` : texto;
+      narrativaArea.dispatchEvent(new Event('input', { bubbles: true }));
+      narrativaArea.focus();
+    },
+  });
+  if (typeof ctx.onLeave === 'function') ctx.onLeave(() => voz.destroy());
 
   const memoryForm = form(
     async (values) => {
@@ -114,15 +138,8 @@ export function render(ctx, params) {
       ),
     editing && editing.question && h('p.question', {}, editing.question),
     field('Título', { name: 'title', required: true, maxlength: 160, value: start.title }),
-    field('O que aconteceu', {
-      name: 'narrative',
-      as: 'textarea',
-      rows: 10,
-      required: true,
-      maxlength: 200000,
-      value: start.narrative,
-      hint: 'Escreve como quem conta a alguém. O que se via, ouvia e cheirava ajuda a trazer o resto.',
-    }),
+    narrativa,
+    voz.node,
     h(
       'div.columns',
       {},

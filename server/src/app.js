@@ -22,11 +22,13 @@ import * as bookRoutes from './routes/book.js';
 import * as vidaRoutes from './routes/vida.js';
 import * as vidaSourceRoutes from './routes/vida-sources.js';
 import * as bookIaRoutes from './routes/books.js';
+import * as vozRoutes from './routes/voz.js';
 import * as comercialRoutes from './routes/comercial.js';
 import * as adminComercialRoutes from './routes/admin-comercial.js';
 import { createVidaService } from './vida/index.js';
 import { createSourcesService } from './vida/sources.js';
 import { createBooksService } from './books/index.js';
+import { createTranscribeService } from './voz/index.js';
 import { applySchema, seedDefaultPackages } from './schema.js';
 import { seedSettings } from './settings.js';
 import { createMailer } from './mail.js';
@@ -66,6 +68,7 @@ export function createApp({
   limiter = new SlidingWindowLimiter(),
   vidaProviders,
   booksProviders,
+  vozProviders,
   mailer = null,
 }) {
   applySchema(db, { defaultPackages: false });
@@ -75,8 +78,11 @@ export function createApp({
   const vida = createVidaService({ config, providers: vidaProviders });
   const sources = createSourcesService({ config, providers: vidaProviders });
   const books = createBooksService({ config, providers: booksProviders });
+  const voz = createTranscribeService({ config, providers: vozProviders });
   // O documento viaja em base64 (§13), por isso esta rota aceita um corpo maior que o normal.
   const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
+  // O áudio também viaja em base64 (§16): a rota da voz aceita o corpo do tamanho do limite.
+  const vozBodyBytes = Math.ceil((config.transcribeMaxBytes * 4) / 3) + 128 * 1024;
 
   const defs = [
     ['GET', '/api/v1/health', health, { rate: 'publicRead' }],
@@ -197,6 +203,14 @@ export function createApp({
       { auth: 'user', rate: 'bookGenerate' },
     ],
     ['PATCH', '/api/v1/books/:id/chapters/:n', bookIaRoutes.patchChapter, { auth: 'user' }],
+
+    // Voz para texto (§16): gravação ou ficheiro de áudio → texto, que o autor revê.
+    [
+      'POST',
+      '/api/v1/transcribe',
+      vozRoutes.transcribe,
+      { auth: 'user', rate: 'transcribe', maxBodyBytes: vozBodyBytes },
+    ],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({
@@ -263,6 +277,7 @@ export function createApp({
         vida,
         sources,
         books,
+        voz,
         mailer: mail,
       };
       ctx.applyRate = makeRateApplier(ctx);
@@ -317,6 +332,7 @@ export function createApp({
       vida,
       sources,
       books,
+      voz,
       mailer: mail,
     };
     ctx.applyRate = makeRateApplier(ctx);

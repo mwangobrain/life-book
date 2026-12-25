@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.6 (rev. 2026-12-25: §15 camada comercial — site público, pedido de licença, comprovativos, painel de administração, quotas e restauro) · **API version:** `v1` · **Data:** 2026-12-25
+> **Versão do contrato:** 1.7 (rev. 2026-12-25: §16 voz para texto — gravar ou carregar um áudio na aba «Perguntas» e revê-lo antes de guardar) · **API version:** `v1` · **Data:** 2026-12-25
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), site público (`site/`), Livro Web público (browser), painel de administração (`app/` → `#admin`).
@@ -513,6 +513,7 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /vida/search` | 6 / 15 min / utilizador (cada pesquisa gasta 4 chamadas à Tavily e 1 ao Gemini) |
 | `POST /vida/sources` | 10 / 60 min / utilizador (cada fonte gasta 1 extração e 1 proposta) |
 | `POST /books/:id/outline`, `POST /books/:id/chapters/:n/generate` e `POST /books/:id/chapters/:n/improve` | 5 / 60 min / utilizador (o mesmo limite para as três: cada uma é uma escrita completa do Gemini) |
+| `POST /transcribe` | 30 / 60 min / utilizador (cada transcrição é uma chamada ao Gemini com áudio) |
 | Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
 | Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
 
@@ -538,7 +539,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`.
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12).
 
 ---
 
@@ -1117,4 +1118,65 @@ O site público (`site/`) é estático: lê os pacotes de §15.1 e usa §15.2–
 
 ---
 
-*Este contrato (versão 1.6) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+## 16. Voz para texto — `POST /api/v1/transcribe`
+
+Transcreve uma gravação ou um ficheiro de áudio para texto, para o autor o rever antes de guardar. **O áudio não é guardado**: passa pelo Gemini e o que volta é só o texto. A transcrição é uma alternativa à escrita na aba «Perguntas» — não substitui nem altera a secção Áudio, que guarda gravações e continua sem transcrição automática.
+
+### 16.1 Pedido
+
+`POST /api/v1/transcribe`, Bearer de utilizador:
+
+```json
+{ "audio": "<base64>", "mimeType": "audio/webm" }
+```
+
+- `audio` — o áudio em base64. O prefixo `data:…;base64,` que o browser põe nos ficheiros é aceite e retirado; espaços e quebras de linha também.
+- `mimeType` — um de `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/m4a`, `audio/x-m4a`, `audio/mpeg`, `audio/mp3`, `audio/wav`, `audio/x-wav`, `audio/aac`, `audio/aiff`, `audio/flac`. Parâmetros como `;codecs=opus` são ignorados. O cliente envia o que o `MediaRecorder` gravou; num ficheiro escolhido à mão usa o tipo declarado ou, quando não vem, a extensão (`.m4a` → `audio/mp4`, `.wav` → `audio/wav`, …).
+- O corpo pode ir até ~16 MiB: o limite é o do áudio (12 MiB) já em base64, mais margem.
+
+### 16.2 Resposta `200`
+
+```json
+{ "texto": "A minha mãe proibiu-nos de chegar ao poço.", "caracteres": 40, "cortado": false }
+```
+
+- `texto` — o que foi dito, palavra por palavra, com parágrafos quando muda de assunto. Só pontuação, maiúsculas e repetições óbvias são corrigidas: sinónimos, resumos e “melhorias” de estilo não entram.
+- `caracteres` — comprimento do texto devolvido.
+- `cortado` — `true` quando o texto passou de 20 000 caracteres (`TRANSCRIBE_MAX_CHARS`) e foi cortado; a app avisa para o autor rever.
+
+### 16.3 Erros
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `validation_error` | 422 | `mimeType` fora da lista, `audio` vazio ou fora de base64 (`details.fields` diz qual) |
+| `payload_too_large` | 413 | áudio acima de 12 MiB (`TRANSCRIBE_MAX_BYTES`) |
+| `voice_empty` | 422 | a gravação não tem fala que se perceba — a rota nunca inventa texto |
+| `transcribe_unavailable` | 503 | falta `GEMINI_API_KEY` (`details.missing`) |
+| `provider_error` / `provider_timeout` | 502 / 504 | o Gemini falhou ou demorou (`TRANSCRIBE_GEMINI_TIMEOUT_MS`); a app pede para tentar outra vez |
+| `rate_limited` | 429 | mais de 30 transcrições numa hora pelo mesmo utilizador |
+
+Nada é gravado em caso de erro, e nenhuma rota de leitura devolve áudio.
+
+### 16.4 Cliente
+
+No formulário da memória (`#pergunta`, criar e editar), por baixo do campo **«O que aconteceu»**, a linha de voz tem:
+
+- **Gravar voz / Parar** — microfone com `MediaRecorder` (WebM/Opus, MP4 ou OGG conforme o browser), relógio visível e paragem automática aos 10 minutos.
+- **Carregar áudio** — escolhe um ficheiro do dispositivo (MP3, M4A, OGG, WAV, WebM, AAC, FLAC, AIFF).
+- Enquanto transcreve, a nota do campo diz o que está a acontecer; o texto entra no campo **acrescentado ao que lá está**, separado por um parágrafo novo, e o autor corrige-o antes de guardar.
+
+Sem conta ligada ao servidor (`Os meus dados → Sincronização`), sem ligação ou sem a chave configurada, a app explica o que falta e a escrita à mão continua a funcionar. A gravação descartada no fim: não entra na cópia de segurança nem na sincronização.
+
+### 16.5 Configuração
+
+| Variável | Default | Para que serve |
+|---|---|---|
+| `TRANSCRIBE_GEMINI_TIMEOUT_MS` | 45 000 | espera máxima pelo Gemini |
+| `TRANSCRIBE_MAX_BYTES` | 12 582 912 (12 MiB) | tamanho máximo do áudio |
+| `TRANSCRIBE_MAX_CHARS` | 20 000 | tamanho máximo do texto devolvido |
+
+Usa `GEMINI_API_KEY` e `GEMINI_MODEL` (§12). Sem chave a rota responde `503 transcribe_unavailable` com `details.missing`, como as restantes rotas do Gemini.
+
+---
+
+*Este contrato (versão 1.7) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
