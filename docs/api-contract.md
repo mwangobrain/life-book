@@ -1218,7 +1218,7 @@ A resposta não é guardada: o cliente acrescenta-a ao histórico e volta a sela
 
 ### 17.4 Instruções do acompanhante
 
-O `systemInstruction` enviado ao Gemini (texto completo em `server/src/conversa/index.js`) impõe: escutar primeiro e responder com as palavras da pessoa; **nunca diagnosticar** nem usar rótulos, escalas ou percentagens; dizer com clareza, se lhe pedirem um diagnóstico, que só um psicólogo ou médico que veja a pessoa o pode dar; não receitar nada; não inventar factos sobre a vida dela; propor no máximo uma pergunta ou um exercício curto; e, perante sinais de risco (vontade de se matar, de se ferir, de magoar alguém, abuso, violência), dizer que isso é sério, que não deve ficar sozinha e que procure ajuda imediata. Responde em português de Portugal, em 2 a 5 parágrafos curtos.
+O `systemInstruction` enviado ao Gemini (texto completo em `server/src/conversa/index.js`) impõe: escutar primeiro e responder com as palavras da pessoa; **nunca diagnosticar** nem usar rótulos, escalas ou percentagens; dizer com clareza, se lhe pedirem um diagnóstico, que só um psicólogo ou médico que veja a pessoa o pode dar; não receitar nada; não inventar factos sobre a vida dela; propor no máximo uma pergunta ou um exercício curto; e, perante sinais de risco (vontade de se matar, de se ferir, de magoar alguém, abuso, violência), dizer que isso é sério, que não deve ficar sozinha e que procure ajuda imediata. **Nunca inventa nem cita linhas de apoio**: quando indica contactos usa só os de Angola — emergência nacional 111, ambulância 112, bombeiros 115 — e a app mostra-os no bloco de apoio (§17.5). Responde em português de Portugal, em 2 a 5 parágrafos curtos.
 
 ### 17.5 Apoio imediato no cliente
 
