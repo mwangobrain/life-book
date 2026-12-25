@@ -38,7 +38,9 @@ function mapaDeErro(error) {
       return errors.providerTimeout('O acompanhante demorou demasiado a responder. Tenta outra vez.');
     }
     if (error.kind === 'missing_key') return errors.conversaUnavailable(['GEMINI_API_KEY']);
-    return errors.providerError('O acompanhante não conseguiu responder agora. Tenta outra vez.');
+    return errors.providerError(
+      `O acompanhante não conseguiu responder agora. Tenta outra vez. (debug ${error.kind} ${error.status} ${error.message})`,
+    );
   }
   return error;
 }
