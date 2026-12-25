@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1e3a2e" />
+    <title>O Livro Vivo — a tua vida, num livro que fica</title>
+    <meta
+      name="description"
+      content="O Livro Vivo guarda as tuas memórias num livro que fica para a família. Funciona sem internet, com o conteúdo cifrado no teu dispositivo. Licença por pacote de espaço."
+    />
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/site.css" />
+    <script src="config.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Saltar para o conteúdo</a>
+
+    <header class="topo">
+      <div class="envolvente topo__linha">
+        <a class="marca" href="#inicio">O Livro Vivo</a>
+        <nav aria-label="Secções">
+          <ul class="topo__nav">
+            <li><a href="#funcionalidades">Funcionalidades</a></li>
+            <li><a href="#precos">Preços</a></li>
+            <li><a href="#perguntas">Perguntas</a></li>
+            <li><a class="botao botao--pequeno" href="#pedido">Pedir licença</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="conteudo">
+      <section class="heroi" id="inicio">
+        <div class="envolvente heroi__grelha">
+          <div>
+            <p class="sobretitulo">Escrito por ti, guardado por ti</p>
+            <h1>As tuas memórias, num livro que fica.</h1>
+            <p class="lead">
+              O Livro Vivo guia-te, pergunta a pergunta, pelas etapas da tua vida. As respostas
+              tornam-se memórias, as memórias tornam-se capítulos, e o livro fica para quem vem
+              depois — mesmo sem internet.
+            </p>
+            <div class="acoes">
+              <a class="botao" href="#pedido">Pedir licença</a>
+              <a class="botao botao--vazio" href="#precos">Ver pacotes</a>
+            </div>
+            <ul class="promessas">
+              <li>Funciona offline desde o primeiro dia</li>
+              <li>Cifrado no teu dispositivo, de ponta a ponta</li>
+              <li>Um código de licença teu, ligado a uma conta</li>
+            </ul>
+          </div>
+          <div class="heroi__imagem" aria-hidden="true">
+            <div class="livro">
+              <p class="livro__capitulo">Capítulo três</p>
+              <p class="livro__titulo">A casa da minha avó</p>
+              <p class="livro__texto">
+                Havia um cheiro a canela à entrada e uma cadeira que ninguém usava. Aprendi ali
+                que uma casa não é feita de paredes…
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="seccao" id="funcionalidades">
+        <div class="envolvente">
+          <h2>O que fica no livro</h2>
+          <p class="lead estreito">
+            Não é uma rede social nem uma nuvem de ficheiros: é um arquivo pessoal, feito com
+            tempo, que só a tua conta abre.
+          </p>
+          <ul class="cartoes">
+            <li class="cartao">
+              <h3>Perguntas por etapas</h3>
+              <p>
+                Infância, adolescência, juventude, vida adulta e maturidade. Cada etapa tem
+                perguntas que abrem memórias que já não contavas a ninguém.
+              </p>
+            </li>
+            <li class="cartao">
+              <h3>Livro escrito contigo</h3>
+              <p>
+                A partir das tuas memórias, o livro propõe um índice e escreve capítulos que podes
+                gerar, melhorar e corrigir à tua maneira.
+              </p>
+            </li>
+            <li class="cartao">
+              <h3>Linha do tempo e mapa emocional</h3>
+              <p>
+                Vês a vida por anos e por emoções: o que te marcou, em que altura, e o que ainda
+                falta contar.
+              </p>
+            </li>
+            <li class="cartao">
+              <h3>Fotografias e álbum ilustrado</h3>
+              <p>
+                Junta fotografias do acervo familiar e compõe páginas ilustradas, prontas a
+                imprimir.
+              </p>
+            </li>
+            <li class="cartao">
+              <h3>Envelopes selados</h3>
+              <p>
+                Cartas para abrir no futuro e testamentos éticos, guardados com palavra-passe e
+                selados até ao dia certo.
+              </p>
+            </li>
+            <li class="cartao">
+              <h3>Livro Web para a família</h3>
+              <p>
+                Partilha o livro com quem escolheres, por credenciais temporárias e só de leitura.
+                Revogas quando quiseres.
+              </p>
+            </li>
+          </ul>
+
+          <div class="privacidade">
+            <h3>O que nunca sai do teu dispositivo</h3>
+            <p>
+              O conteúdo das tuas memórias é cifrado no teu computador antes de seguir para o
+              servidor. O servidor guarda um bloco ilegível, o tamanho e a data. Nem nós, nem
+              quem administra o serviço, consegue ler o que escreveste.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="seccao seccao--alterna" id="precos">
+        <div class="envolvente">
+          <h2>Pacotes</h2>
+          <p class="lead estreito">
+            Pagas uma vez pela licença e pelo espaço de sincronização que precisares. Sem
+            subscrição mensal.
+          </p>
+          <div id="pacotes" class="pacotes" aria-live="polite">
+            <p class="aviso">A carregar pacotes…</p>
+          </div>
+          <p class="nota-precos">
+            O espaço é para o livro cifrado sincronizado entre os teus dispositivos. O livro
+            funciona sempre no dispositivo, mesmo quando o pacote está cheio.
+          </p>
+        </div>
+      </section>
+
+      <section class="seccao" id="perguntas">
+        <div class="envolvente">
+          <h2>Perguntas frequentes</h2>
+          <div class="perguntas">
+            <details>
+              <summary>Preciso de internet para usar o livro?</summary>
+              <p>
+                Não. Escreves, lês, imprimes e exportas sem rede. A internet serve para
+                sincronizar entre dispositivos, para o Livro Web e para a licença.
+              </p>
+            </details>
+            <details>
+              <summary>Como pago a licença?</summary>
+              <p>
+                Fazes o pedido neste site e recebes uma referência de pagamento. Transferes o
+                valor para o IBAN indicado, com a referência na descrição, e envias o
+                comprovativo na própria página do pedido.
+              </p>
+            </details>
+            <details>
+              <summary>Quanto tempo demora a entrega?</summary>
+              <p>
+                Confirmamos o pagamento e enviamos as credenciais para o email do pedido, em
+                regra no prazo de dois dias úteis. Se algo faltar, escrevemos-te a explicar.
+              </p>
+            </details>
+            <details>
+              <summary>O que acontece se o pacote ficar cheio?</summary>
+              <p>
+                A sincronização recusa o envio e diz-te quanto ocupas do teu espaço. Nada se
+                perde: o livro continua no teu dispositivo e podes exportar uma cópia. Para
+                mais espaço, pedes um pacote maior.
+              </p>
+            </details>
+            <details>
+              <summary>Veem o que eu escrevo?</summary>
+              <p>
+                Não. O conteúdo viaja e fica guardado cifrado, e a palavra-passe de sincronização
+                só existe na tua cabeça. Quem administra o serviço vê apenas email, pacote e
+                espaço ocupado.
+              </p>
+            </details>
+            <details>
+              <summary>Perdi a palavra-passe. Perco o livro?</summary>
+              <p>
+                Pedes ao administrador uma palavra-passe temporária para entrar na conta, mas o
+                conteúdo continua cifrado com a tua palavra-passe de sincronização: sem ela, o
+                servidor não consegue abrir nada. Guarda-a bem — é a chave do teu livro.
+              </p>
+            </details>
+            <details>
+              <summary>Posso usar em mais do que um computador?</summary>
+              <p>
+                A licença é pessoal e ligada a uma conta, e ativa-se num dispositivo de cada vez.
+                Podes mudar de computador: a app permite libertar o lugar antigo.
+              </p>
+            </details>
+            <details>
+              <summary>E se eu quiser desistir?</summary>
+              <p>
+                Podes exportar todo o arquivo a qualquer momento e apagar a conta. Os dados
+                cifrados deixam de ser guardados.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="seccao seccao--pedido" id="pedido">
+        <div class="envolvente estreito">
+          <h2>Pedir licença</h2>
+          <p class="lead">
+            Preenche os dados, recebe a referência de pagamento e envia o comprovativo. Depois
+            disso, a conta e o código de licença chegam ao teu email.
+          </p>
+
+          <form id="form-pedido" class="formulario" novalidate>
+            <div class="campo">
+              <label for="nome">Nome completo</label>
+              <input id="nome" name="nome" autocomplete="name" required maxlength="120" />
+            </div>
+            <div class="campo">
+              <label for="email">Email</label>
+              <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" />
+              <p class="ajuda">É para aqui que enviamos as credenciais.</p>
+            </div>
+            <div class="campo">
+              <label for="telefone">Telefone</label>
+              <input id="telefone" name="telefone" type="tel" autocomplete="tel" required maxlength="32" />
+              <p class="ajuda">Com indicativo do país. Ex.: +244 923 000 111.</p>
+            </div>
+            <div class="campo-duplo">
+              <div class="campo">
+                <label for="pais">País</label>
+                <input id="pais" name="pais" autocomplete="country-name" required maxlength="80" />
+              </div>
+              <div class="campo">
+                <label for="cidade">Cidade</label>
+                <input id="cidade" name="cidade" autocomplete="address-level2" required maxlength="80" />
+              </div>
+            </div>
+            <div class="campo">
+              <label for="pacote">Pacote</label>
+              <select id="pacote" name="packageId" required>
+                <option value="">Escolhe um pacote</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="livro">Nome do livro</label>
+              <input id="livro" name="livroNome" required maxlength="120" />
+              <p class="ajuda">Pode mudar depois. Serve para sabermos de quem é o pedido.</p>
+            </div>
+
+            <p class="erro" id="erro-pedido" role="alert"></p>
+            <button class="botao" type="submit">Pedir licença</button>
+            <p class="ajuda pequena">
+              Não pedimos dados de cartão. O pagamento é por transferência, com a referência que
+              receberes.
+            </p>
+          </form>
+
+          <section id="pedido-feito" class="pedido-feito" hidden aria-live="polite">
+            <h3>Pedido registado</h3>
+            <p class="referencia" id="pedido-referencia"></p>
+            <p id="pedido-estado" class="estado"></p>
+
+            <div class="painel">
+              <h4>Pagamento</h4>
+              <dl id="dados-pagamento" class="dados"></dl>
+              <p class="ajuda">
+                Usa a referência na descrição da transferência. Depois envia o comprovativo aqui
+                em baixo.
+              </p>
+            </div>
+
+            <div class="acoes">
+              <a class="botao botao--vazio" id="link-recibo" href="#" target="_blank" rel="noopener">
+                Descarregar comprovativo do pedido
+              </a>
+              <button class="botao botao--vazio" type="button" id="novo-pedido">Fazer outro pedido</button>
+            </div>
+
+            <div class="painel" id="painel-comprovativo">
+              <h4>Comprovativo de pagamento</h4>
+              <p id="comprovativo-estado" class="ajuda">
+                PDF ou imagem até 5 MB.
+              </p>
+              <label class="ficheiro">
+                <span>Escolher ficheiro</span>
+                <input id="comprovativo" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" />
+              </label>
+              <button class="botao botao--pequeno" type="button" id="enviar-comprovativo">
+                Enviar comprovativo
+              </button>
+              <p class="erro" id="erro-comprovativo" role="alert"></p>
+            </div>
+
+            <p class="ajuda pequena">
+              Guarda este endereço: o pedido fica associado à referência e a esta janela. Se
+              fechares o browser, usa o link do email de confirmação do pagamento.
+            </p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="rodape">
+      <div class="envolvente">
+        <p class="marca">O Livro Vivo</p>
+        <p>
+          Arquivo pessoal, cifrado no dispositivo. Escreve a tua vida, uma memória de cada vez.
+        </p>
+        <p class="pequena">
+          Os dados do pedido (nome, email, telefone, localidade, livro e pacote) servem só para
+          emitir a licença e entregar as credenciais.
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="assets/site.js"></script>
+  </body>
+</html>

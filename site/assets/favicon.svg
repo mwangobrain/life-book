@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="O Livro Vivo">
+  <rect width="64" height="64" rx="12" fill="#1e3a2e"/>
+  <path d="M18 14h20a8 8 0 0 1 8 8v28H26a8 8 0 0 1-8-8V14z" fill="#f7e7ce"/>
+  <path d="M26 14v36" stroke="#c19a4b" stroke-width="3"/>
+  <path d="M32 24h9M32 32h9M32 40h6" stroke="#1e3a2e" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

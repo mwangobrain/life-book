@@ -1,0 +1,11 @@
+{
+  "name": "livro-vivo-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Site público do O Livro Vivo — HTML e CSS próprios, sem dependências.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "serve": "node scripts/serve.mjs"
+  }
+}
