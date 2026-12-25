@@ -56,6 +56,7 @@ function contexto({ api, conversas = [] } = {}) {
   return {
     ctx: {
       repo,
+      drafts: new Map(),
       profileId: `pf_${perfil}`,
       sync: { api: () => (api === undefined ? null : api) },
       onLeave: () => {},
@@ -162,6 +163,41 @@ describe('conversa segura: falar', () => {
     [...node.querySelectorAll('button')].find((b) => b.textContent === 'Tentar outra vez').click();
     await esperar(() => store.conversas[0].count === 2);
     expect(api.conversar).toHaveBeenCalledTimes(2);
+  });
+
+  it('sem conta ligada o aviso está à vista antes de escrever e há um atalho para ligar', async () => {
+    const { ctx } = contexto({ api: null });
+    const node = await subir(ctx);
+    const aviso = node.querySelector('.conexao');
+    expect(aviso).toBeTruthy();
+    expect(aviso.textContent).toContain('Sincronização');
+    expect(aviso.querySelector('a[href*="dados"]')).toBeTruthy();
+    expect(node.querySelector('.composer .hint').textContent).toContain('Liga a conta');
+    node.remove();
+  });
+
+  it('com a conta ligada o aviso desaparece', async () => {
+    const { ctx } = contexto({ api: apiFalsa() });
+    const node = await subir(ctx);
+    expect(node.querySelector('.conexao')).toBeNull();
+    expect(node.querySelector('.composer .hint').textContent).toContain('/4000');
+    node.remove();
+  });
+
+  it('o que está escrito não se perde ao sair da página', async () => {
+    const { ctx } = contexto({ api: null });
+    const primeiro = await subir(ctx);
+    const caixa = primeiro.querySelector('textarea[name=texto]');
+    caixa.value = 'Uma frase a meio de escrever.';
+    caixa.dispatchEvent(new Event('input', { bubbles: true }));
+    primeiro.remove();
+
+    const segundo = render(ctx);
+    document.body.append(segundo);
+    expect(segundo.querySelector('textarea[name=texto]').value).toBe(
+      'Uma frase a meio de escrever.',
+    );
+    segundo.remove();
   });
 
   it('sem conta ligada explica o que falta e não inventa resposta', async () => {

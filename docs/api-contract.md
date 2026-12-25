@@ -1240,7 +1240,7 @@ Rota **Conversa** (`#conversa`, grupo «O livro», a seguir ao Mapa emocional):
 - Primeiro acesso — escolher a palavra-passe da conversa (mínimo 8 caracteres, duas vezes) e um aviso à vista: não é terapia, e se estiver em perigo ligue o 111 (ou o número de emergência do país).
 - Conversas seguintes — abrir com a palavra-passe. A lista mostra data, número de mensagens e a última vez, nunca o conteúdo; permite apagar uma conversa.
 - Na conversa — as falas em bolhas (tu à direita, o acompanhante à esquerda), hora de cada uma, «O acompanhante está a escrever…», e «Trancar» para esquecer a palavra-passe. A mensagem é selada **antes** do pedido: se a resposta falhar, o que foi escrito não se perde e há «Tentar outra vez».
-- Sem conta ligada ao servidor a app diz o que falta (Os meus dados → Sincronização) e guarda a mensagem sem inventar resposta.
+- Sem conta ligada ao servidor (perfil novo, outro browser ou sessão terminada) a página **avisa antes de se escrever**, com um atalho «Ligar a conta» para Os meus dados → Sincronização; o que estiver escrito no campo é guardado como rascunho da página e não se perde ao ir ligar. A página volta a si sozinha quando a sincronização muda de estado, e «Tentar outra vez» envia o que ficou por responder. Nunca se inventa resposta.
 
 ### 17.8 Configuração
 

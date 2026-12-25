@@ -12,6 +12,7 @@ import { confirmAction, toast } from '../ui/feedback.js';
 import { ApiError, NetworkError } from '../services/api.js';
 import { WrongPasswordError } from '../core/crypto.js';
 import { formatDateTime } from '../core/dates.js';
+import { hashFor } from '../core/router.js';
 import {
   APOIO,
   AVISO,
@@ -64,11 +65,17 @@ export function render(ctx) {
   }
 
   const api = () => (ctx.sync ? ctx.sync.api() : null);
+  const drafts = ctx.drafts || new Map();
   let aberta = null;
   let vista = 'chat';
-  let rascunho = '';
+  // O que está escrito sobrevive a sair da página (por exemplo para ligar a conta).
+  let rascunho = String(drafts.get('conversa') || '');
   let erro = '';
   let aEnviar = false;
+
+  if (ctx.sync && typeof ctx.sync.subscribe === 'function' && typeof ctx.onLeave === 'function') {
+    ctx.onLeave(ctx.sync.subscribe(() => paint()));
+  }
 
   const corpo = h('div');
   const raiz = h(
@@ -185,6 +192,7 @@ export function render(ctx) {
   function chat() {
     const mensagens = aberta.mensagens;
     const emRisco = conversaEmRisco(mensagens);
+    const ligado = Boolean(api());
     const ultima = mensagens[mensagens.length - 1];
     const podeTentar = Boolean(erro) && ultima && ultima.papel === 'utilizador' && !aEnviar;
 
@@ -198,6 +206,7 @@ export function render(ctx) {
       value: rascunho,
       oninput: (e) => {
         rascunho = e.target.value;
+        drafts.set('conversa', rascunho);
         enviar.disabled = !rascunho.trim() || aEnviar;
       },
       onkeydown: (e) => {
@@ -251,6 +260,14 @@ export function render(ctx) {
         : empty(
             'Ainda não há nada escrito. Podes começar pelo que te trouxe aqui, ou por um dia que não te sai da cabeça.',
           ),
+      !ligado &&
+        h(
+          'p.warning.conexao',
+          {},
+          'O acompanhante responde a partir do servidor: liga a tua conta em Os meus dados → Sincronização. ',
+          'O que já escreveste fica guardado no envelope e é respondido assim que ligares. ',
+          h('a', { href: hashFor('dados') }, 'Ligar a conta'),
+        ),
       emRisco && blocoDeApoio(),
       aEnviar && h('p.hint.status', { role: 'status' }, 'O acompanhante está a escrever…'),
       erro && h('p.form-error', { role: 'alert' }, erro),
@@ -272,7 +289,18 @@ export function render(ctx) {
         {},
         h('label', { for: 'cv-mensagem' }, 'A tua mensagem'),
         caixa,
-        h('div.actions', {}, enviar, h('span.hint', {}, `${rascunho.length}/${MAX_TEXTO}`)),
+        h(
+          'div.actions',
+          {},
+          enviar,
+          h(
+            'span.hint',
+            {},
+            ligado
+              ? `${rascunho.length}/${MAX_TEXTO}`
+              : 'Liga a conta para o acompanhante responder.',
+          ),
+        ),
       ),
     );
   }
@@ -425,6 +453,7 @@ export function render(ctx) {
     }
     aberta = acrescentar(aberta, 'utilizador', texto);
     rascunho = '';
+    drafts.delete('conversa');
     erro = '';
     aEnviar = true;
     paint();
