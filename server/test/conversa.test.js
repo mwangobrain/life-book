@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestServer, registerUser } from './helpers.js';
-import { ProviderError } from '../src/vida/providers.js';
+import { ProviderError, geminiChat } from '../src/vida/providers.js';
 import { MAX_MENSAGENS } from '../src/conversa/index.js';
 
 const fakeResponder = (over = {}) => {
@@ -142,4 +142,36 @@ test('Conversa: 40 mensagens por hora por utilizador', async () => {
   } finally {
     await srv.stop();
   }
+});
+
+test('Conversa: o pedido ao Gemini leva cada mensagem e as instruções no sítio certo', async () => {
+  const pedidos = [];
+  const fetchFn = async (url, init) => {
+    pedidos.push({ url, corpo: JSON.parse(init.body), cabecalhos: init.headers });
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Estou aqui.' }] } }] }),
+    };
+  };
+  const texto = await geminiChat({
+    apiKey: 'chave-de-teste',
+    model: 'gemini-de-teste',
+    messages: [
+      { role: 'utilizador', text: 'Uma frase.' },
+      { role: 'acompanhante', text: 'Outra frase.' },
+    ],
+    system: 'Instruções do acompanhante.',
+    fetchFn,
+  });
+  assert.equal(texto, 'Estou aqui.');
+  assert.equal(pedidos.length, 1);
+  assert.match(pedidos[0].url, /gemini-de-teste:generateContent$/);
+  assert.equal(pedidos[0].cabecalhos['x-goog-api-key'], 'chave-de-teste');
+  assert.equal(pedidos[0].corpo.systemInstruction.parts[0].text, 'Instruções do acompanhante.');
+  assert.deepEqual(pedidos[0].corpo.contents, [
+    { role: 'user', parts: [{ text: 'Uma frase.' }] },
+    { role: 'model', parts: [{ text: 'Outra frase.' }] },
+  ]);
 });

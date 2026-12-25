@@ -39,7 +39,7 @@ function mapaDeErro(error) {
     }
     if (error.kind === 'missing_key') return errors.conversaUnavailable(['GEMINI_API_KEY']);
     return errors.providerError(
-      `O acompanhante não conseguiu responder agora. Tenta outra vez. (debug ${error.kind} ${error.status} ${error.message})`,
+      'O acompanhante não conseguiu responder agora. Tenta outra vez.',
     );
   }
   return error;
@@ -55,7 +55,8 @@ export function createConversaService({ config, providers = {} }) {
       geminiChat({
         apiKey: config.geminiApiKey,
         model: config.geminiModel,
-        messages: mensagens,
+        // O fornecedor fala `role`/`text`; a rota fala `papel`/`texto`.
+        messages: mensagens.map(({ papel, texto }) => ({ role: papel, text: texto })),
         system: SYSTEM_PROMPT,
         timeoutMs: config.conversaGeminiTimeoutMs,
       }));

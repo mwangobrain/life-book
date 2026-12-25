@@ -24,7 +24,6 @@ import * as vidaSourceRoutes from './routes/vida-sources.js';
 import * as bookIaRoutes from './routes/books.js';
 import * as vozRoutes from './routes/voz.js';
 import * as conversaRoutes from './routes/conversa.js';
-import * as conversaDebug from './routes/conversa-debug.js';
 import * as comercialRoutes from './routes/comercial.js';
 import * as adminComercialRoutes from './routes/admin-comercial.js';
 import { createVidaService } from './vida/index.js';
@@ -219,7 +218,6 @@ export function createApp({
 
     // Conversa segura (§17): o histórico vai no pedido, o servidor não guarda nada.
     ['POST', '/api/v1/conversa', conversaRoutes.conversar, { auth: 'user', rate: 'conversa' }],
-    ['POST', '/api/v1/conversa/_debug', conversaDebug.debugGemini, { auth: 'user' }],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({
