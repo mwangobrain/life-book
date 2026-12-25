@@ -27,6 +27,7 @@ import { render as licenca } from './features/licenca.js';
 import { render as pessoas } from './features/pessoas.js';
 import { render as bens } from './features/bens.js';
 import { render as dados } from './features/dados.js';
+import { render as admin } from './features/admin.js';
 
 const views = {
   inicio,
@@ -45,6 +46,7 @@ const views = {
   pessoas,
   bens,
   dados,
+  admin,
 };
 
 async function start(root) {
@@ -101,6 +103,11 @@ async function start(root) {
   registerServiceWorker(offerUpdate);
   recheckLicence(repo);
   addEventListener('online', () => recheckLicence(repo));
+}
+
+// `/admin` na app: a aplicação navega por hash, por isso o caminho passa a `#admin`.
+if (/\/admin\/?$/.test(location.pathname)) {
+  history.replaceState(null, '', `${location.pathname.replace(/\/admin\/?$/, '/')}#admin`);
 }
 
 const root = document.getElementById('app');

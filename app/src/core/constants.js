@@ -105,6 +105,7 @@ export const ROUTES = Object.freeze([
   { id: 'estudio', label: 'Estúdio', group: 'arquivo' },
   { id: 'licenca', label: 'Licença', group: 'arquivo' },
   { id: 'dados', label: 'Os meus dados', group: 'conta' },
+  { id: 'admin', label: 'Administração', group: 'conta' },
 ]);
 
 /** Tipos de envelope selado. */

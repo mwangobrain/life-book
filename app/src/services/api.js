@@ -109,6 +109,31 @@ export function createApi({
       }
     });
 
+  /** Binário autenticado (comprovativos): o corpo não é JSON. */
+  const authedBlob = async (path) => {
+    const tokens = await getTokens();
+    if (!tokens) throw new ApiError(401, 'unauthorized', 'A sessão no servidor terminou.');
+    const pedir = (token) =>
+      fetchFn(url(path), { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    let response = await pedir(tokens.accessToken);
+    if (response.status === 401) {
+      const renewed = await renew(tokens.accessToken);
+      response = await pedir(renewed.accessToken);
+    }
+    if (!response.ok) {
+      const detalhe = await response
+        .json()
+        .then((corpo) => corpo.error || {})
+        .catch(() => ({}));
+      throw new ApiError(
+        response.status,
+        detalhe.code || 'unknown',
+        detalhe.message || 'O servidor recusou o pedido.',
+      );
+    }
+    return response.blob();
+  };
+
   const authed = async (path, options = {}) => {
     const tokens = await getTokens();
     if (!tokens) throw new ApiError(401, 'unauthorized', 'A sessão no servidor terminou.');
@@ -181,5 +206,62 @@ export function createApi({
     updateBookChapter: (id, numero, body) =>
       authed(`/books/${encodeURIComponent(id)}/chapters/${numero}`, { method: 'PATCH', body }),
     deleteBook: (id) => authed(`/books/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // Painel comercial (§15): só com um Bearer de administrador.
+    adminRequests: (query = '') => authed(`/admin/license-requests${query}`),
+    adminRequest: async (id) =>
+      (await authed(`/admin/license-requests/${encodeURIComponent(id)}`)).pedido,
+    adminProof: (id) =>
+      authedBlob(`/admin/license-requests/${encodeURIComponent(id)}/comprovativo`),
+    adminPay: async (id) =>
+      (
+        await authed(`/admin/license-requests/${encodeURIComponent(id)}/pay`, {
+          method: 'POST',
+          body: {},
+        })
+      ).pedido,
+    adminApprove: (id) =>
+      authed(`/admin/license-requests/${encodeURIComponent(id)}/approve`, {
+        method: 'POST',
+        body: {},
+      }),
+    adminReject: async (id, nota) =>
+      (
+        await authed(`/admin/license-requests/${encodeURIComponent(id)}/reject`, {
+          method: 'POST',
+          body: { nota },
+        })
+      ).pedido,
+    adminResend: async (id) =>
+      (
+        await authed(`/admin/license-requests/${encodeURIComponent(id)}/resend`, {
+          method: 'POST',
+          body: {},
+        })
+      ).pedido,
+    adminPackages: async () => (await authed('/admin/packages')).packages,
+    adminCreatePackage: async (body) =>
+      (await authed('/admin/packages', { method: 'POST', body })).package,
+    adminUpdatePackage: async (id, body) =>
+      (await authed(`/admin/packages/${encodeURIComponent(id)}`, { method: 'PATCH', body }))
+        .package,
+    adminDeletePackage: (id) =>
+      authed(`/admin/packages/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    adminAccounts: async (query = '') => authed(`/admin/accounts${query}`),
+    adminSetQuota: async (id, quotaBytes) =>
+      (
+        await authed(`/admin/accounts/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: { quotaBytes },
+        })
+      ).conta,
+    adminResetPassword: (id) =>
+      authed(`/admin/accounts/${encodeURIComponent(id)}/reset-password`, {
+        method: 'POST',
+        body: {},
+      }),
+    adminSettings: () => authed('/admin/settings'),
+    adminUpdateSettings: (body) => authed('/admin/settings', { method: 'PATCH', body }),
+    adminAudit: async (query = '') => authed(`/admin/audit${query}`),
   };
 }
