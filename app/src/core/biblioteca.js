@@ -1,6 +1,6 @@
 /** Biblioteca de livros escritos com IA: vocabulário, material do acervo e exportação. */
 import { BEM_CATEGORIES, STAGES } from './constants.js';
-import { formatDate } from './dates.js';
+import { formatDate, formatPartial } from './dates.js';
 
 /** Estados do livro e do capítulo (contrato §14). */
 export const ESTADOS_LIVRO = Object.freeze({
@@ -67,7 +67,8 @@ export function materialDoAcervo(repo, { fontes = [], etapas = [] } = {}) {
   const memoriaEm = (m) => ({
     titulo: textos(m.title),
     etapa: textos(m.stage),
-    data: textos(m.date),
+    // O livro fala do tempo em que aconteceu, não do dia em que foi escrito.
+    data: m.happenedAt ? formatPartial(m.happenedAt, m.happenedPrecision || 'dia') : textos(m.date),
     narrativa: textos(m.narrative),
     pessoas: textos(m.people),
     lugar: textos(m.place),
@@ -124,7 +125,9 @@ export function contarMaterial(material) {
 
 /** Legenda sugerida a partir da memória: a data e o lugar que já lá estão. */
 export function legendaSugerida(memoria = {}) {
-  const data = formatDate(memoria.date);
+  const data = memoria.happenedAt
+    ? formatPartial(memoria.happenedAt, memoria.happenedPrecision || 'dia')
+    : formatDate(memoria.date);
   const lugar = textos(memoria.place);
   return [data, lugar].filter(Boolean).join(' — ') || textos(memoria.title);
 }

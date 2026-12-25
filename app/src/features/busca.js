@@ -5,7 +5,8 @@ import { field, button } from '../ui/forms.js';
 import { confirmAction, toast } from '../ui/feedback.js';
 import { storedImage } from '../ui/images.js';
 import { stageById, emotionById } from '../core/constants.js';
-import { searchMemories, plural, byDateDesc } from '../core/text.js';
+import { searchMemories, plural } from '../core/text.js';
+import { quandoAconteceu, ordemDaMemoria } from '../core/memories.js';
 import { formatDate } from '../core/dates.js';
 import { navigate, hashFor } from '../core/router.js';
 
@@ -25,6 +26,7 @@ function memoryPage(ctx, id) {
       ['Lugar', memory.place],
       ['Bens', memory.bens],
       ['Emoções', memory.emotions.map((e) => emotionById(e).name).join(', ')],
+      ['Quando aconteceu', quandoAconteceu(memory)],
       ['Escrita a', formatDate(memory.date)],
     ].filter(([, v]) => v);
     return h(
@@ -67,7 +69,11 @@ export function render(ctx, params) {
   let query = params.get('q') || '';
   const results = live(ctx, () => {
     const all = ctx.repo.all('memories');
-    const found = query.trim() ? searchMemories(all, query) : all.sort(byDateDesc);
+    const found = query.trim()
+      ? searchMemories(all, query).sort((a, b) =>
+          ordemDaMemoria(b).localeCompare(ordemDaMemoria(a)),
+        )
+      : all.slice().sort((a, b) => ordemDaMemoria(b).localeCompare(ordemDaMemoria(a)));
     if (!all.length) {
       return empty('Ainda não há memórias para procurar.', linkButton('Contar uma', 'pergunta'));
     }

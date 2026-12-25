@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { stageById, emotionById } from '../core/constants.js';
 import { excerpt } from '../core/text.js';
 import { formatDate } from '../core/dates.js';
+import { quandoAconteceu } from '../core/memories.js';
 import { hashFor } from '../core/router.js';
 
 /** Cabeçalho de página: título e uma frase. */
@@ -30,7 +31,9 @@ export function memoryItem(memory, { showStage = true, level = 'h3' } = {}) {
       {},
       showStage && h('span', {}, stageById(memory.stage).name),
       emotions && h('span', {}, emotions),
-      h('span', {}, `escrita a ${formatDate(memory.date)}`),
+      quandoAconteceu(memory)
+        ? h('span', {}, quandoAconteceu(memory))
+        : h('span', {}, `escrita a ${formatDate(memory.date)}`),
       memory.source === 'colaboracao' && h('span', {}, 'de um colaborador'),
       memory.source && memory.source !== 'colaboracao' && h('span', {}, 'a partir de uma fonte'),
     ),

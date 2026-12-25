@@ -1,6 +1,7 @@
 /** Regras das memórias e leitura emocional. Funções puras. */
 import { STAGES, EMOTIONS, emotionById, stageById } from './constants.js';
-import { uid, byDateDesc, mentions, plural, joinList } from './text.js';
+import { formatPartial, parseDay, PRECISIONS } from './dates.js';
+import { uid, mentions, plural, joinList } from './text.js';
 
 /**
  * @typedef {object} Memory
@@ -13,6 +14,9 @@ import { uid, byDateDesc, mentions, plural, joinList } from './text.js';
  * @property {string} bens
  * @property {string[]} emotions
  * @property {string} date ISO da criação
+ * @property {string} [happenedAt] 'AAAA-MM-DD' em que aconteceu (o que falta fica a 01)
+ * @property {'ano'|'mes'|'dia'} [happenedPrecision] o que se sabe mesmo dessa data
+ * @property {boolean} [happenedEstimated] a data é uma estimativa
  * @property {string} [question] pergunta que a despertou
  * @property {string} [source] 'colaboracao' quando veio de um colaborador
  * @property {string} [collaboratorId]
@@ -35,15 +39,46 @@ export function createMemory(input, now = new Date()) {
     emotions: [...new Set(input.emotions || [])].filter(emotionById),
     date: input.date || now.toISOString(),
   };
+  if (clean(input.happenedAt)) {
+    const quando = clean(input.happenedAt);
+    if (!parseDay(quando)) throw new Error('A data em que aconteceu não é válida.');
+    const precision = PRECISIONS.includes(input.happenedPrecision)
+      ? input.happenedPrecision
+      : 'dia';
+    memory.happenedAt = quando;
+    memory.happenedPrecision = precision;
+    // Sem dia não há data exata possível: a marca de estimativa é sempre verdadeira.
+    memory.happenedEstimated = Boolean(input.happenedEstimated) || precision !== 'dia';
+  }
   ['question', 'source', 'collaboratorId'].forEach((key) => {
     if (input[key]) memory[key] = input[key];
   });
   return memory;
 }
 
+/**
+ * A data em que a memória aconteceu, escrita como quem conta: '1962',
+ * 'março de 1962' ou '3 de março de 1962'. Só há texto quando o autor a deu.
+ */
+export function quandoAconteceu(memory = {}) {
+  if (!memory.happenedAt) return '';
+  const precision = PRECISIONS.includes(memory.happenedPrecision)
+    ? memory.happenedPrecision
+    : 'dia';
+  const texto = formatPartial(memory.happenedAt, precision);
+  if (!texto) return '';
+  const aproximada = precision !== 'dia' || Boolean(memory.happenedEstimated);
+  return aproximada ? `${texto} · data aproximada` : texto;
+}
+
+/** Chave cronológica: quando aconteceu e, sem isso, quando foi escrita. */
+export const ordemDaMemoria = (memory) => String(memory.happenedAt || memory.date || '');
+
 /** Memórias de uma etapa, da mais recente para a mais antiga. */
 export const memoriesForStage = (memories, stageId) =>
-  memories.filter((m) => m.stage === stageId).sort(byDateDesc);
+  memories
+    .filter((m) => m.stage === stageId)
+    .sort((a, b) => ordemDaMemoria(b).localeCompare(ordemDaMemoria(a)));
 
 /** Contagem de emoções, da mais para a menos frequente. */
 export function emotionCounts(memories) {

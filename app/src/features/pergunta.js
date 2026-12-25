@@ -7,7 +7,7 @@ import { photoFrom, storedImage } from '../ui/images.js';
 import { voiceInput } from '../ui/voz.js';
 import { STAGES, EMOTIONS, QUESTIONS, stageById } from '../core/constants.js';
 import { createMemory } from '../core/memories.js';
-import { ageAt, stageForAge } from '../core/dates.js';
+import { ageAt, stageForAge, partialDay, MONTHS, parseDay } from '../core/dates.js';
 import { uid } from '../core/text.js';
 import { navigate } from '../core/router.js';
 
@@ -77,14 +77,90 @@ export function render(ctx, params) {
   });
   if (typeof ctx.onLeave === 'function') ctx.onLeave(() => voz.destroy());
 
+  // Data em que a memória aconteceu (§ nova): basta o ano, mês e dia são opcionais,
+  // e a marca de estimativa diz ao leitor que não é uma data exata.
+  const anoAtual = new Date().getFullYear();
+  const conhecida = start.happenedAt ? parseDay(start.happenedAt) : null;
+  const precisaoInicial = ['ano', 'mes', 'dia'].includes(start.happenedPrecision)
+    ? start.happenedPrecision
+    : 'dia';
+  const quando = h(
+    'fieldset.quando',
+    {},
+    h('legend', {}, 'Quando aconteceu'),
+    h(
+      'p.hint',
+      {},
+      'Basta o ano. Se souberes o mês ou o dia, junta-os; sem dia fica automaticamente marcada como aproximada.',
+    ),
+    h(
+      'div.columns',
+      {},
+      field('Ano', {
+        name: 'ano',
+        type: 'number',
+        min: 1900,
+        max: anoAtual,
+        inputmode: 'numeric',
+        value: conhecida ? String(conhecida.getFullYear()) : '',
+      }),
+      field('Mês', {
+        name: 'mes',
+        as: 'select',
+        options: [['', 'Não sei o mês'], ...MONTHS.map((nome, i) => [String(i + 1), nome])],
+        value: conhecida && precisaoInicial !== 'ano' ? String(conhecida.getMonth() + 1) : '',
+      }),
+      field('Dia', {
+        name: 'dia',
+        as: 'select',
+        options: [
+          ['', 'Não sei o dia'],
+          ...Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1)]),
+        ],
+        value: conhecida && precisaoInicial === 'dia' ? String(conhecida.getDate()) : '',
+      }),
+    ),
+    checkbox('Marcar como data aproximada', {
+      name: 'dataAproximada',
+      checked: start.happenedEstimated === undefined ? true : Boolean(start.happenedEstimated),
+    }),
+  );
+
+  /**
+   * Os três campos viram `happenedAt`/`happenedPrecision`. Sem ano não há data;
+   * com dia sem mês, ou com um dia que o mês não tem, o formulário explica.
+   */
+  function quandoDoFormulario(values) {
+    const ano = String(values.ano || '').trim();
+    const mes = String(values.mes || '').trim();
+    const dia = String(values.dia || '').trim();
+    if (!ano) {
+      if (mes || dia) throw new Error('Diz o ano em que aconteceu — sem ano não há data.');
+      return {};
+    }
+    const partes = partialDay({ year: ano, month: mes, day: dia });
+    if (!partes) {
+      if (mes && dia) throw new Error('Essa data não existe nesse mês. Confirma o mês e o dia.');
+      throw new Error(`O ano tem de estar entre 1900 e ${anoAtual}.`);
+    }
+    if (dia && !mes) throw new Error('Escolhe primeiro o mês para poderes indicar o dia.');
+    return {
+      happenedAt: partes.day,
+      happenedPrecision: partes.precision,
+      happenedEstimated: Boolean(values.dataAproximada),
+    };
+  }
+
   const memoryForm = form(
     async (values) => {
       const photo = await photoFrom(values.photo);
       const oldImage = editing ? editing.imageId : '';
       const imageId = photo ? uid('img') : values.removePhoto ? '' : oldImage;
+      const momento = quandoDoFormulario(values);
       const memory = createMemory({
         ...(editing || {}),
         ...values,
+        ...momento,
         question: editing ? editing.question : values.withQuestion && QUESTIONS[stage][index],
       });
       await ctx.repo.commit({
@@ -138,6 +214,7 @@ export function render(ctx, params) {
       ),
     editing && editing.question && h('p.question', {}, editing.question),
     field('Título', { name: 'title', required: true, maxlength: 160, value: start.title }),
+    quando,
     narrativa,
     voz.node,
     h(

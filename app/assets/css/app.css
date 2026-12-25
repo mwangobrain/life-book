@@ -362,6 +362,25 @@ input[type='range'] {
   padding: 0;
   border: 0;
 }
+.quando {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--s1);
+}
+.quando legend {
+  margin-bottom: 0;
+  padding: 0;
+}
+.quando .columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  margin-top: var(--s1);
+}
+.quando input[name='ano'] {
+  max-width: 9rem;
+}
 .choices legend {
   margin-bottom: var(--s1);
   padding: 0;
