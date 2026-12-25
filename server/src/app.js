@@ -69,7 +69,7 @@ export function createApp({
   mailer = null,
 }) {
   applySchema(db, { defaultPackages: false });
-  seedDefaultPackages(db);
+  seedDefaultPackages(db, config);
   seedSettings(db, config);
   const mail = mailer || createMailer(config);
   const vida = createVidaService({ config, providers: vidaProviders });

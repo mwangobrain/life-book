@@ -83,6 +83,14 @@ export function loadConfig(env = process.env) {
     paymentEntity: env.PAYMENT_ENTITY || '',
     paymentHolder: env.PAYMENT_HOLDER || '',
     paymentNote: env.PAYMENT_NOTE || '',
+    // Pacotes iniciais: preços em centavos, por ambiente, para sobreviverem aos deploys
+    // (no plano gratuito a base é recriada a cada publicação).
+    packageCurrency: env.PACKAGE_CURRENCY || 'AOA',
+    packagePrices: {
+      pkg_1gb: intOr(env.PACKAGE_1GB_CENTS, 0),
+      pkg_5gb: intOr(env.PACKAGE_5GB_CENTS, 0),
+      pkg_20gb: intOr(env.PACKAGE_20GB_CENTS, 0),
+    },
     // SMTP: sem host/remetente o admin vê a mensagem pronta e a entrega fica «por enviar».
     smtpHost: env.SMTP_HOST || '',
     smtpPort: intOr(env.SMTP_PORT, 587),

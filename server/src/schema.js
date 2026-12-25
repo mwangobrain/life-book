@@ -256,18 +256,31 @@ function addColumnIfMissing(db, table, column, definition) {
   }
 }
 
-/** Pacotes iniciais: o Miguel troca os preços no painel; 0 significa «por anunciar». */
-export function seedDefaultPackages(db) {
+/**
+ * Pacotes iniciais. Os preços vêm do ambiente (PACKAGE_*_CENTS) para sobreviverem à
+ * recriação da base; 0 significa «por anunciar» e o painel pode sempre trocá-los.
+ * @param {object} db
+ * @param {{packagePrices?: object, packageCurrency?: string}} [config]
+ */
+export function seedDefaultPackages(db, config = {}) {
   const count = db.prepare('SELECT COUNT(*) AS c FROM packages').get().c;
   if (count > 0) return;
   const now = new Date().toISOString();
+  const prices = config.packagePrices || {};
+  const moeda = config.packageCurrency || 'AOA';
   const insert = db.prepare(
     `INSERT INTO packages (id, nome, gb, preco_centavos, moeda, ativo, ordem, criado_em, atualizado_em)
-     VALUES (?, ?, ?, 0, 'EUR', 1, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
   );
   [
     ['pkg_1gb', 'Essencial', 1, 1],
     ['pkg_5gb', 'Família', 5, 2],
     ['pkg_20gb', 'Arquivo', 20, 3],
-  ].forEach(([id, nome, gb, ordem]) => insert.run(id, nome, gb, ordem, now, now));
+  ].forEach(([id, nome, gb, ordem]) =>
+    insert.run(id, nome, gb, priceOrZero(prices[id]), moeda, ordem, now, now),
+  );
+}
+
+function priceOrZero(value) {
+  return Number.isInteger(value) && value > 0 ? value : 0;
 }
