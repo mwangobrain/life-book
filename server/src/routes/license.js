@@ -32,6 +32,9 @@ export async function verifyLicense(ctx) {
   const license = db.prepare('SELECT * FROM licenses WHERE id = ?').get(payload.id);
   if (!license) throw errors.licenseInvalid();
 
+  // Licenças emitidas pelo site ficam ligadas a uma conta: o código não vale por outro id.
+  if (license.user_id && payload.sub !== license.user_id) throw errors.licenseInvalid();
+
   if (license.status === 'revoked') throw errors.licenseRevoked();
 
   const now = Date.now();
@@ -90,6 +93,7 @@ export async function verifyLicense(ctx) {
         deviceId: body.deviceId,
         maxDevices: license.max_devices,
         seatsUsed,
+        packageGb: license.package_gb ?? null,
       },
       serverTime: nowIsoStr,
     },

@@ -1,6 +1,6 @@
 // Esquema SQL idempotente — executado em cada arranque/migração.
 // Princípio: a BD só guarda ciphertext do sync e metadados; nunca conteúdo em claro de sync.
-export function applySchema(db) {
+export function applySchema(db, { defaultPackages = true } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -158,6 +158,116 @@ export function applySchema(db) {
       sections_json TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_shares_user ON book_shares(user_id);
+
+    -- ---------- Camada comercial (§15) ----------
+
+    -- Pacotes vendidos: o GB define a quota de sync e o preço é do negócio.
+    CREATE TABLE IF NOT EXISTS packages (
+      id TEXT PRIMARY KEY,
+      nome TEXT NOT NULL,
+      gb INTEGER NOT NULL CHECK (gb BETWEEN 1 AND 1000),
+      preco_centavos INTEGER NOT NULL DEFAULT 0 CHECK (preco_centavos >= 0),
+      moeda TEXT NOT NULL DEFAULT 'EUR',
+      ativo INTEGER NOT NULL DEFAULT 1,
+      ordem INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL
+    );
+
+    -- Pedidos de licença. Guarda só metadados do pedido: nenhum conteúdo do cliente.
+    CREATE TABLE IF NOT EXISTS license_requests (
+      id TEXT PRIMARY KEY,
+      referencia TEXT NOT NULL UNIQUE,
+      token_hash TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      email TEXT NOT NULL,
+      telefone TEXT NOT NULL,
+      pais TEXT NOT NULL,
+      cidade TEXT NOT NULL,
+      package_id TEXT,
+      package_nome TEXT NOT NULL,
+      package_gb INTEGER NOT NULL,
+      livro_nome TEXT NOT NULL,
+      estado TEXT NOT NULL DEFAULT 'pedido'
+        CHECK (estado IN ('pedido', 'comprovativo_recebido', 'pago', 'aprovado', 'entregue', 'recusado')),
+      comprovativo_ficheiro TEXT,
+      comprovativo_mime TEXT,
+      comprovativo_bytes INTEGER,
+      comprovativo_em TEXT,
+      entrega_estado TEXT NOT NULL DEFAULT 'nao_aplicavel'
+        CHECK (entrega_estado IN ('nao_aplicavel', 'por_enviar', 'enviado')),
+      entrega_mensagem TEXT,
+      entrega_em TEXT,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      license_id TEXT REFERENCES licenses(id) ON DELETE SET NULL,
+      nota_recusa TEXT,
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL,
+      aprovado_em TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_license_requests_estado ON license_requests(estado, criado_em);
+    CREATE INDEX IF NOT EXISTS idx_license_requests_email ON license_requests(email);
+
+    -- Contadores da referência de pagamento (prefixo + ano + sequência).
+    CREATE TABLE IF NOT EXISTS reference_counters (
+      ano INTEGER PRIMARY KEY,
+      proximo INTEGER NOT NULL DEFAULT 1
+    );
+
+    -- Definições que o admin altera sem deploy (dados de pagamento, prefixo da referência).
+    CREATE TABLE IF NOT EXISTS settings (
+      chave TEXT PRIMARY KEY,
+      valor TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL
+    );
+
+    -- Auditoria de tudo o que o admin faz. Só ids e ações: sem dados pessoais nem conteúdo.
+    CREATE TABLE IF NOT EXISTS admin_audit (
+      id TEXT PRIMARY KEY,
+      admin_user_id TEXT,
+      acao TEXT NOT NULL,
+      alvo_tipo TEXT NOT NULL DEFAULT '',
+      alvo_id TEXT NOT NULL DEFAULT '',
+      detalhe_json TEXT NOT NULL DEFAULT '{}',
+      criado_em TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_criado ON admin_audit(criado_em);
   `);
+
+  // Colunas acrescentadas depois da primeira versão (ALTER idempotente).
+  addColumnIfMissing(db, 'users', 'quota_bytes', 'INTEGER');
+  addColumnIfMissing(db, 'users', 'license_id', 'TEXT');
+  addColumnIfMissing(db, 'users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, 'users', 'updated_at', 'TEXT');
+  addColumnIfMissing(db, 'licenses', 'user_id', 'TEXT');
+  addColumnIfMissing(db, 'licenses', 'package_gb', 'INTEGER');
+
+  if (defaultPackages) seedDefaultPackages(db);
   return db;
+}
+
+function addColumnIfMissing(db, table, column, definition) {
+  const columns = db
+    .prepare(`PRAGMA table_info(${table})`)
+    .all()
+    .map((c) => c.name);
+  if (!columns.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+/** Pacotes iniciais: o Miguel troca os preços no painel; 0 significa «por anunciar». */
+export function seedDefaultPackages(db) {
+  const count = db.prepare('SELECT COUNT(*) AS c FROM packages').get().c;
+  if (count > 0) return;
+  const now = new Date().toISOString();
+  const insert = db.prepare(
+    `INSERT INTO packages (id, nome, gb, preco_centavos, moeda, ativo, ordem, criado_em, atualizado_em)
+     VALUES (?, ?, ?, 0, 'EUR', 1, ?, ?, ?)`,
+  );
+  [
+    ['pkg_1gb', 'Essencial', 1, 1],
+    ['pkg_5gb', 'Família', 5, 2],
+    ['pkg_20gb', 'Arquivo', 20, 3],
+  ].forEach(([id, nome, gb, ordem]) => insert.run(id, nome, gb, ordem, now, now));
 }

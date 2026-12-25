@@ -86,6 +86,11 @@ export async function putSnapshot(ctx) {
   if (Object.keys(fields).length) throw errors.validationError('Dados inválidos.', fields);
 
   const size = ciphertext.length;
+
+  // Quota do pacote (§15): o pacote comprado limita o snapshot cifrado.
+  const quota = Number.isInteger(user.quota_bytes) ? user.quota_bytes : null;
+  if (quota !== null && size > quota) throw errors.quotaExceeded(quota, size);
+
   const updatedAt = nowIso();
 
   const tx = db.transaction(() => {

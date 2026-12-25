@@ -68,7 +68,7 @@ function buildKeys(privateKey, publicKey, keyId) {
 }
 
 /** Cria um código assinado a partir dos dados da licença. */
-export function issueLicenseCode(keys, license) {
+export function issueLicenseCode(keys, license, extra = {}) {
   const expSec =
     license.expires_at === null || license.expires_at === undefined
       ? null
@@ -81,6 +81,11 @@ export function issueLicenseCode(keys, license) {
     exp: expSec,
     maxDevices: license.max_devices,
   };
+  // Licenças do site (§15) ficam ligadas à conta e ao pacote comprado.
+  if (license.user_id) payload.sub = license.user_id;
+  if (Number.isInteger(license.package_gb)) payload.pkg = license.package_gb;
+  if (extra.sub) payload.sub = extra.sub;
+  if (Number.isInteger(extra.pkg)) payload.pkg = extra.pkg;
   const payloadPart = b64urlEncode(JSON.stringify(payload));
   const signingInput = `LV2.${payloadPart}`;
   const signature = crypto.sign(null, Buffer.from(signingInput, 'utf8'), keys.privateKey);

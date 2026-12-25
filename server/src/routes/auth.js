@@ -20,6 +20,7 @@ function publicUser(row) {
     displayName: row.display_name,
     role: row.role,
     createdAt: row.created_at,
+    mustChangePassword: Boolean(row.must_change_password),
   };
 }
 
@@ -179,7 +180,7 @@ export async function me(ctx) {
     .get(user.id);
   const lic = db
     .prepare(
-      `SELECT plan, status, expires_at, created_at FROM licenses
+      `SELECT plan, status, expires_at, created_at, package_gb FROM licenses
        WHERE lower(customer_email) = ? ORDER BY created_at DESC LIMIT 1`,
     )
     .get(user.email);
@@ -189,12 +190,18 @@ export async function me(ctx) {
     body: {
       user: publicUser(user),
       sync: snap ? { version: snap.version, updatedAt: snap.updated_at, size: snap.size } : null,
+      // Consumo e limite do pacote: só metadados, nunca conteúdo (§15).
+      quota: {
+        bytes: Number.isInteger(user.quota_bytes) ? user.quota_bytes : null,
+        used: snap ? snap.size : 0,
+      },
       license: lic
         ? {
             plan: lic.plan,
             status: lic.status === 'active' ? 'active' : lic.status,
             expiresAt: lic.expires_at,
             activatedAt: lic.created_at,
+            packageGb: lic.package_gb ?? null,
           }
         : null,
     },

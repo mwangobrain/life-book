@@ -56,5 +56,8 @@ export const RATE_RULES = {
   bookGenerate: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'user' },
   authed: { limit: 300, windowMs: 60 * 1000, scope: 'user' },
   authedIp: { limit: 600, windowMs: 60 * 1000, scope: 'ip' },
+  // Camada comercial (§15): pedidos do site público e comprovativos.
+  licenseRequestCreate: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'ip' },
+  licenseRequestProof: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'ip' },
   publicRead: { limit: 120, windowMs: 60 * 1000, scope: 'ip' },
 };

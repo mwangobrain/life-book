@@ -7,6 +7,7 @@ import {
   readJsonBody,
   securityHeaders,
   sendError,
+  sendFile,
   sendHtml,
   sendJson,
   sendNoContent,
@@ -21,10 +22,14 @@ import * as bookRoutes from './routes/book.js';
 import * as vidaRoutes from './routes/vida.js';
 import * as vidaSourceRoutes from './routes/vida-sources.js';
 import * as bookIaRoutes from './routes/books.js';
+import * as comercialRoutes from './routes/comercial.js';
+import * as adminComercialRoutes from './routes/admin-comercial.js';
 import { createVidaService } from './vida/index.js';
 import { createSourcesService } from './vida/sources.js';
 import { createBooksService } from './books/index.js';
-import { applySchema } from './schema.js';
+import { applySchema, seedDefaultPackages } from './schema.js';
+import { seedSettings } from './settings.js';
+import { createMailer } from './mail.js';
 
 function compilePath(pattern) {
   const keys = [];
@@ -61,8 +66,12 @@ export function createApp({
   limiter = new SlidingWindowLimiter(),
   vidaProviders,
   booksProviders,
+  mailer = null,
 }) {
-  applySchema(db);
+  applySchema(db, { defaultPackages: false });
+  seedDefaultPackages(db);
+  seedSettings(db, config);
+  const mail = mailer || createMailer(config);
   const vida = createVidaService({ config, providers: vidaProviders });
   const sources = createSourcesService({ config, providers: vidaProviders });
   const books = createBooksService({ config, providers: booksProviders });
@@ -93,6 +102,47 @@ export function createApp({
     ['DELETE', '/api/v1/admin/licenses/:id/activations/:deviceId', adminRoutes.deleteActivation, { auth: 'admin' }],
     ['POST', '/api/v1/admin/licenses/:id/reissue-code', adminRoutes.reissueCode, { auth: 'admin' }],
     ['GET', '/api/v1/admin/stats', adminRoutes.stats, { auth: 'admin' }],
+
+    // Camada comercial (§15) — público.
+    ['GET', '/api/v1/public/packages', comercialRoutes.getPackages, { rate: 'publicRead' }],
+    ['POST', '/api/v1/license-requests', comercialRoutes.createLicenseRequest, {}],
+    ['GET', '/api/v1/license-requests/:id', comercialRoutes.getLicenseRequest, { rate: 'publicRead' }],
+    ['GET', '/api/v1/license-requests/:id/recibo', comercialRoutes.getReceipt, { rate: 'publicRead' }],
+    [
+      'POST',
+      '/api/v1/license-requests/:id/comprovativo',
+      comercialRoutes.uploadProof,
+      { maxBodyBytes: Math.ceil((config.comprovativoMaxBytes * 4) / 3) + 256 * 1024 },
+    ],
+
+    // Camada comercial (§15) — painel de administração.
+    ['GET', '/api/v1/admin/license-requests', adminComercialRoutes.getRequests, { auth: 'admin' }],
+    ['GET', '/api/v1/admin/license-requests/:id', adminComercialRoutes.getRequest, { auth: 'admin' }],
+    [
+      'GET',
+      '/api/v1/admin/license-requests/:id/comprovativo',
+      adminComercialRoutes.getProof,
+      { auth: 'admin' },
+    ],
+    ['POST', '/api/v1/admin/license-requests/:id/pay', adminComercialRoutes.payRequest, { auth: 'admin' }],
+    ['POST', '/api/v1/admin/license-requests/:id/approve', adminComercialRoutes.approve, { auth: 'admin' }],
+    ['POST', '/api/v1/admin/license-requests/:id/reject', adminComercialRoutes.reject, { auth: 'admin' }],
+    ['POST', '/api/v1/admin/license-requests/:id/resend', adminComercialRoutes.resend, { auth: 'admin' }],
+    ['GET', '/api/v1/admin/packages', adminComercialRoutes.getPackagesAdmin, { auth: 'admin' }],
+    ['POST', '/api/v1/admin/packages', adminComercialRoutes.postPackage, { auth: 'admin' }],
+    ['PATCH', '/api/v1/admin/packages/:id', adminComercialRoutes.patchPackageRoute, { auth: 'admin' }],
+    ['DELETE', '/api/v1/admin/packages/:id', adminComercialRoutes.deletePackageRoute, { auth: 'admin' }],
+    ['GET', '/api/v1/admin/accounts', adminComercialRoutes.getAccounts, { auth: 'admin' }],
+    ['PATCH', '/api/v1/admin/accounts/:id', adminComercialRoutes.patchAccount, { auth: 'admin' }],
+    [
+      'POST',
+      '/api/v1/admin/accounts/:id/reset-password',
+      adminComercialRoutes.resetPassword,
+      { auth: 'admin' },
+    ],
+    ['GET', '/api/v1/admin/settings', adminComercialRoutes.getSettings, { auth: 'admin' }],
+    ['PATCH', '/api/v1/admin/settings', adminComercialRoutes.patchSettings, { auth: 'admin' }],
+    ['GET', '/api/v1/admin/audit', adminComercialRoutes.getAudit, { auth: 'admin' }],
 
     ['GET', '/api/v1/book/shares', bookRoutes.listShares, { auth: 'user' }],
     ['POST', '/api/v1/book/shares', bookRoutes.createShare, { auth: 'user' }],
@@ -212,6 +262,7 @@ export function createApp({
         vida,
         sources,
         books,
+        mailer: mail,
       };
       ctx.applyRate = makeRateApplier(ctx);
       if (!config.rateLimitDisabled) {
@@ -265,6 +316,7 @@ export function createApp({
       vida,
       sources,
       books,
+      mailer: mail,
     };
     ctx.applyRate = makeRateApplier(ctx);
 
@@ -285,7 +337,9 @@ export function createApp({
       ...(ctx.rateHeaders || {}),
       ...(result.headers || {}),
     };
-    if (result.html !== undefined) {
+    if (result.file !== undefined) {
+      sendFile(res, result.status ?? 200, result.file, headers);
+    } else if (result.html !== undefined) {
       sendHtml(res, result.status ?? 200, result.html, headers);
     } else if ((result.status ?? 200) === 204) {
       sendNoContent(res, headers);

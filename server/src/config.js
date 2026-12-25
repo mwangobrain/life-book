@@ -69,6 +69,31 @@ export function loadConfig(env = process.env) {
     bookGeminiTimeoutMs: intOr(env.BOOK_GEMINI_TIMEOUT_MS, 45000),
     bookMaxMaterialChars: intOr(env.BOOK_MAX_MATERIAL_CHARS, 40000),
     bookMaxChapterWords: intOr(env.BOOK_MAX_CHAPTER_WORDS, 2500),
+
+    // Camada comercial (§15): pedidos, comprovativos e entrega de credenciais.
+    comprovativosDir: path.resolve(
+      ROOT_DIR,
+      env.EVIDENCIAS_DIR || path.join(dataDir, 'comprovativos'),
+    ),
+    comprovativoMaxBytes: intOr(env.COMPROVATIVO_MAX_BYTES, 5 * 1024 * 1024),
+    // Referência de pagamento: formato configurável no painel (prefixo + ano + sequência).
+    referencePrefix: env.REFERENCE_PREFIX || 'LV',
+    // Dados de pagamento: valores iniciais; o painel grava-os na tabela settings.
+    paymentIban: env.PAYMENT_IBAN || '',
+    paymentEntity: env.PAYMENT_ENTITY || '',
+    paymentHolder: env.PAYMENT_HOLDER || '',
+    paymentNote: env.PAYMENT_NOTE || '',
+    // SMTP: sem host/remetente o admin vê a mensagem pronta e a entrega fica «por enviar».
+    smtpHost: env.SMTP_HOST || '',
+    smtpPort: intOr(env.SMTP_PORT, 587),
+    smtpSecure: boolOr(env.SMTP_SECURE, false),
+    smtpUser: env.SMTP_USER || '',
+    smtpPass: env.SMTP_PASS || '',
+    smtpFrom: env.SMTP_FROM || '',
+    smtpFromName: env.SMTP_FROM_NAME || 'O Livro Vivo',
+    smtpTimeoutMs: intOr(env.SMTP_TIMEOUT_MS, 15000),
+    // Cópia fixa do painel de licenças, para os emails indicarem onde entrar.
+    appPublicUrl: env.APP_PUBLIC_URL || 'https://livro-vivo-app.onrender.com',
     appVersion: '2.0.0',
     apiVersion: 'v1',
   };

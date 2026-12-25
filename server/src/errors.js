@@ -40,6 +40,13 @@ export const errors = {
     new ApiError(410, 'share_expired', message),
   payloadTooLarge: (message = 'Corpo do pedido demasiado grande.') =>
     new ApiError(413, 'payload_too_large', message),
+  quotaExceeded: (quotaBytes, size) =>
+    new ApiError(
+      413,
+      'quota_exceeded',
+      'O teu pacote de armazenamento está cheio. O que já tens continua seguro neste dispositivo.',
+      { quotaBytes, size },
+    ),
   unsupportedMediaType: (message = 'Content-Type deve ser application/json.') =>
     new ApiError(415, 'unsupported_media_type', message),
   validationError: (message = 'Dados inválidos.', fields) =>

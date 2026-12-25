@@ -46,6 +46,18 @@ export function sendHtml(res, status, html, extraHeaders = {}) {
   res.end(html);
 }
 
+/** Resposta binária (ex.: comprovativo de pagamento) — nunca em cache. */
+export function sendFile(res, status, file, extraHeaders = {}) {
+  res.writeHead(status, {
+    'Content-Type': file.contentType || 'application/octet-stream',
+    'Content-Length': file.data.length,
+    'Content-Disposition': `attachment; filename="${String(file.filename || 'ficheiro').replace(/[^\w.\- ]/g, '_')}"`,
+    'Cache-Control': 'no-store',
+    ...extraHeaders,
+  });
+  res.end(file.data);
+}
+
 export function sendError(res, err) {
   const apiErr = err instanceof ApiError ? err : errors.internal();
   const body = {

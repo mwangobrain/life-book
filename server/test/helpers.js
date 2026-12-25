@@ -11,6 +11,7 @@ export async function startTestServer(overrides = {}) {
     dataDir: dir,
     dbPath: path.join(dir, 'test.sqlite'),
     licensePrivateKeyPath: path.join(dir, 'keys', 'license-private.pem'),
+    comprovativosDir: path.join(dir, 'comprovativos'),
     jwtSecret: 'test-secret-com-pelo-menos-32-caracteres-000',
     rateLimitDisabled: true,
     ...overrides,
