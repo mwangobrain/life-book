@@ -81,8 +81,9 @@ describe('leitura do mapa', () => {
       }),
     );
     const leitura = lerMapa(memories);
-    // Uma memória por etapa, emoções todas diferentes: nada a apontar.
-    expect(leitura.observacoes).toHaveLength(0);
+    // Uma memória por etapa e uma emoção distinta em cada: o que sobra é o tom
+    // geral, porque o medo pesa mais do que a alegria — não se inventa o resto.
+    expect(leitura.observacoes.map((o) => o.id)).toEqual(['tom']);
   });
 
   it('propõe três perguntas, das etapas com menos memórias para as com mais', () => {

@@ -6,7 +6,7 @@
  * deixa perguntas para continuar. Funções puras.
  */
 import { QUESTIONS, STAGES } from './constants.js';
-import { emotionCounts } from './memories.js';
+import { emotionCounts, stageScores } from './memories.js';
 import { ageAt, stageForAge } from './dates.js';
 import { joinList, plural } from './text.js';
 
@@ -85,6 +85,19 @@ export function lerMapa(memories = [], { birthDate = '', now = new Date() } = {}
         `${emocao.name} é a emoção que mais regressa: ${plural(emocao.count, 'memória', 'memórias')}` +
         (onde && onde.n ? `, ${onde.n} delas na ${onde.name.toLowerCase()}.` : '.'),
     });
+  }
+
+  const pontuadas = stageScores(memories).filter((s) => s.score != null);
+  if (pontuadas.length > 1) {
+    const ordenadas = [...pontuadas].sort((a, b) => b.score - a.score);
+    const maisLeve = ordenadas[0];
+    const maisExigente = ordenadas[ordenadas.length - 1];
+    if (maisLeve.score - maisExigente.score > 0.15) {
+      observacoes.push({
+        id: 'tom',
+        texto: `O tom mais luminoso está na ${maisLeve.name.toLowerCase()}; o mais exigente, na ${maisExigente.name.toLowerCase()}.`,
+      });
+    }
   }
 
   const semEmocoes = memories.filter((m) => !(m.emotions || []).length).length;

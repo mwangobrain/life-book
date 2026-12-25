@@ -1,7 +1,7 @@
 /** Regras das memórias e leitura emocional. Funções puras. */
 import { STAGES, EMOTIONS, emotionById, stageById } from './constants.js';
 import { formatPartial, parseDay, PRECISIONS } from './dates.js';
-import { uid, mentions, plural, joinList } from './text.js';
+import { uid, mentions } from './text.js';
 
 /**
  * @typedef {object} Memory
@@ -122,34 +122,6 @@ export function lifeStats(memories, age) {
 }
 
 /** Biografia emocional em frases, só com o que os dados mostram. */
-export function emotionalBiography(memories) {
-  const counts = emotionCounts(memories);
-  if (!counts.length) return [];
-  const top = counts[0].count;
-  const leaders = counts.filter((e) => e.count === top).slice(0, 3);
-  const names = joinList(leaders.map((e) => e.name.toLowerCase()));
-  const where = plural(top, 'memória', 'memórias');
-  const lines = [
-    leaders.length === 1
-      ? `A emoção que mais regressa é ${names}, presente em ${where}.`
-      : `As emoções que mais regressam são ${names}, cada uma em ${where}.`,
-  ];
-  const scored = stageScores(memories).filter((s) => s.score != null);
-  if (scored.length > 1) {
-    const sorted = [...scored].sort((a, b) => b.score - a.score);
-    const [best, worst] = [sorted[0], sorted[sorted.length - 1]];
-    if (best.score - worst.score > 0.15) {
-      lines.push(
-        `A etapa mais luminosa que contaste é ${best.name.toLowerCase()}; a mais exigente, ${worst.name.toLowerCase()}.`,
-      );
-    } else lines.push('O tom das etapas que contaste é parecido do princípio ao fim.');
-  }
-  const silent = STAGES.filter((s) => !memories.some((m) => m.stage === s.id));
-  if (silent.length && silent.length < STAGES.length) {
-    lines.push(`Ainda sem memórias: ${joinList(silent.map((s) => s.name.toLowerCase()))}.`);
-  }
-  return lines;
-}
 
 /** Memórias que mencionam uma pessoa (pelo nome) no campo Pessoas ou no texto. */
 export const linkedMemoriesForPerson = (memories, person) =>

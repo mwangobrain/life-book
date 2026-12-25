@@ -1,7 +1,7 @@
 /** Mapa Emocional: gráfico por etapa, frequências e biografia emocional. */
 import { h, svg, live } from '../ui/dom.js';
 import { pageHead, bars, empty, honesty, linkButton } from '../ui/components.js';
-import { stageScores, emotionCounts, emotionalBiography } from '../core/memories.js';
+import { stageScores, emotionCounts } from '../core/memories.js';
 import { lerMapa } from '../core/leitura.js';
 import { layoutChart } from '../core/chart.js';
 import { ageAt, stageForAge } from '../core/dates.js';
@@ -106,13 +106,6 @@ export function render(ctx) {
             )
           : moodChart(scores, current.id),
         leituraSection(leitura),
-        !semEmocoes &&
-          h(
-            'section.bio',
-            {},
-            h('h2', {}, 'Biografia emocional'),
-            emotionalBiography(memories).map((t) => h('p', {}, t)),
-          ),
         !semEmocoes &&
           h(
             'div.columns',

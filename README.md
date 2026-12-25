@@ -81,7 +81,7 @@ No Tauri o service worker **não é registado**.
 ### Escrever, ditar e ler o mapa
 
 - **Perguntas**: além de escrever, podes **gravar a tua voz** ou carregar um áudio, e o texto transcrito entra em «O que aconteceu» para revires (precisa da conta ligada ao servidor; o áudio não fica guardado — contrato §16). Cada memória pode levar **quando aconteceu**, mesmo que só o ano, marcada como aproximada.
-- **Mapa emocional**: depois do gráfico e da biografia emocional, **«O que o mapa mostra»** lê as memórias em palavras — etapas por contar, emoções que regressam, memórias sem emoção marcada ou sem data — e propõe três perguntas por onde continuar. São padrões do que escreveste: não é um diagnóstico.
+- **Mapa emocional**: depois do gráfico, **«O que o mapa mostra»** lê as memórias em palavras — etapas por contar, emoções que regressam, memórias sem emoção marcada ou sem data — e propõe três perguntas por onde continuar. São padrões do que escreveste: não é um diagnóstico.
 - **Conversa**: um acompanhante para falar do que custa, dentro de um envelope cifrado com palavra-passe própria; o servidor não guarda as mensagens e há apoio imediato à vista quando aparecem sinais de risco (contrato §17).
 
 ### Vender licenças (site, pedido e painel)

@@ -20,7 +20,6 @@ import {
   createMemory,
   stageScores,
   emotionCounts,
-  emotionalBiography,
   linkedMemoriesForPerson,
 } from '../../src/core/memories.js';
 import { smoothPath, layoutChart } from '../../src/core/chart.js';
@@ -135,8 +134,6 @@ describe('memórias e mapa', () => {
       memory('3', { stage: 'juventude' }),
     ]);
     expect(scores.map((s) => s.score)).toEqual([1, null, null, -0.9, null]);
-    expect(emotionalBiography([])).toEqual([]);
-    expect(emotionalBiography([memory('1', { emotions: ['amor'] })])[0]).toContain('amor');
     expect(emotionCounts([memory('1', { emotions: ['amor'] })])[0].count).toBe(1);
   });
   it('a curva passa pelos pontos e não sai da área', () => {
