@@ -295,7 +295,37 @@ function syncSection(ctx) {
       nodes.push(connectForm(ctx, config, redraw));
     }
     if (config) {
+      const ligado = Boolean(config.tokens);
       nodes.push(
+        ...(ligado
+          ? [
+              form(
+                async (values) => {
+                  await ctx.sync.api().changePassword({
+                    currentPassword: values.currentPassword,
+                    newPassword: values.newPassword,
+                  });
+                  toast('Palavra-passe da conta mudada.');
+                },
+                { class: 'sheet', submit: 'Mudar palavra-passe' },
+                h('h3', {}, 'Palavra-passe da conta'),
+                field('Palavra-passe atual', {
+                  name: 'currentPassword',
+                  type: 'password',
+                  required: true,
+                  autocomplete: 'current-password',
+                }),
+                field('Palavra-passe nova', {
+                  name: 'newPassword',
+                  type: 'password',
+                  required: true,
+                  minlength: 8,
+                  autocomplete: 'new-password',
+                  hint: 'Se entraste com uma palavra-passe temporária, é aqui que a trocas.',
+                }),
+              ),
+            ]
+          : []),
         h(
           'div.actions',
           {},

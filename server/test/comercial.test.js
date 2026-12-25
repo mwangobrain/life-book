@@ -449,6 +449,44 @@ test('restauro de credenciais: nova palavra-passe temporária, sessões antigas 
   });
 });
 
+test('a conta entregue troca a palavra-passe temporária por uma própria', async () => {
+  await withServer(ADMIN, async (srv) => {
+    const criado = await criarPedido(srv);
+    const admin = await loginUser(srv, ADMIN.adminEmail, ADMIN.adminPassword);
+    const aprovado = await srv.request('POST', `/admin/license-requests/${criado.pedido.id}/approve`, {
+      token: admin.accessToken,
+    });
+    const temporaria = /Palavra-passe temporária: (\S+)/.exec(aprovado.body.entrega.mensagem)[1];
+    const sessao = await loginUser(srv, 'ana@exemplo.ao', temporaria);
+
+    const curta = await srv.request('POST', '/auth/password', {
+      token: sessao.accessToken,
+      body: { currentPassword: temporaria, newPassword: 'curta' },
+    });
+    assert.equal(curta.status, 422);
+
+    const errada = await srv.request('POST', '/auth/password', {
+      token: sessao.accessToken,
+      body: { currentPassword: 'outra-coisa', newPassword: 'a-minha-palavra-2026' },
+    });
+    assert.equal(errada.status, 401);
+
+    const mudada = await srv.request('POST', '/auth/password', {
+      token: sessao.accessToken,
+      body: { currentPassword: temporaria, newPassword: 'a-minha-palavra-2026' },
+    });
+    assert.equal(mudada.status, 200);
+    assert.equal(mudada.body.ok, true);
+
+    const antiga = await srv.request('POST', '/auth/login', {
+      body: { email: 'ana@exemplo.ao', password: temporaria },
+    });
+    assert.equal(antiga.status, 401);
+    const nova = await loginUser(srv, 'ana@exemplo.ao', 'a-minha-palavra-2026');
+    assert.equal(nova.user.mustChangePassword, false);
+  });
+});
+
 test('lista de pedidos: filtro por estado e busca por referência', async () => {
   await withServer(ADMIN, async (srv) => {
     const a = await criarPedido(srv);

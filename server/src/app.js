@@ -85,6 +85,7 @@ export function createApp({
     ['POST', '/api/v1/auth/refresh', authRoutes.refresh, { rate: 'refresh' }],
     ['POST', '/api/v1/auth/logout', authRoutes.logout, { auth: 'user' }],
     ['GET', '/api/v1/auth/me', authRoutes.me, { auth: 'user' }],
+    ['POST', '/api/v1/auth/password', authRoutes.changePassword, { auth: 'user' }],
 
     ['GET', '/api/v1/sync/meta', syncRoutes.getMeta, { auth: 'user' }],
     ['GET', '/api/v1/sync/snapshot', syncRoutes.getSnapshot, { auth: 'user' }],

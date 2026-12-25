@@ -159,6 +159,16 @@ Auth: Bearer. Resposta `200`:
 
 `sync` é `null` se nunca houve snapshot; `license` é `null` se o utilizador nunca ativou uma. `quota.bytes` é `null` quando a conta não tem pacote (sem limite) e `used` é o tamanho do snapshot cifrado. `mustChangePassword` é `true` nas contas criadas por aprovação de um pedido (§15.5) ou depois de um restauro de credenciais.
 
+### 3.6 `POST /api/v1/auth/password`
+
+Auth: Bearer. Troca a palavra-passe da própria conta — é o passo que aposenta a temporária entregue na aprovação de um pedido (§15.5).
+
+```json
+{ "currentPassword": "…", "newPassword": "…" }
+```
+
+`newPassword` 8–256 caracteres e diferente da atual; `currentPassword` errada → `401 invalid_credentials`. Resposta `200 { "ok": true }`; `must_change_password` passa a `false`. As sessões abertas mantêm-se; para cortar sessões antigas usa-se o restauro pelo admin (§15.7).
+
 ---
 
 ## 4. Sync de snapshot cifrado ponta-a-ponta

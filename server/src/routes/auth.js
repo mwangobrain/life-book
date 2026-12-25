@@ -172,6 +172,31 @@ export async function logout(ctx) {
   return { status: 204 };
 }
 
+/** Muda a palavra-passe da própria conta (a temporária da entrega deixa de servir). */
+export async function changePassword(ctx) {
+  const user = requireUser(ctx);
+  const { body, db } = ctx;
+  const fields = {};
+  if (typeof body.currentPassword !== 'string' || body.currentPassword.length < 1) {
+    fields.currentPassword = 'Obrigatório.';
+  }
+  if (typeof body.newPassword !== 'string' || body.newPassword.length < 8 || body.newPassword.length > 256) {
+    fields.newPassword = 'Entre 8 e 256 caracteres.';
+  } else if (body.newPassword === body.currentPassword) {
+    fields.newPassword = 'A palavra-passe nova tem de ser diferente.';
+  }
+  if (Object.keys(fields).length) throw errors.validationError('Dados inválidos.', fields);
+
+  const ok = await verifyPassword(user.password_hash, body.currentPassword);
+  if (!ok) throw errors.invalidCredentials('A palavra-passe atual não está certa.');
+
+  db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?').run(
+    await hashPassword(body.newPassword),
+    user.id,
+  );
+  return { status: 200, body: { ok: true } };
+}
+
 export async function me(ctx) {
   const user = requireUser(ctx);
   const { db } = ctx;

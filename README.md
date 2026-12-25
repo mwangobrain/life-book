@@ -240,7 +240,7 @@ apenas com servidor, desktop, contrato e documentação.
 | Área | Endpoints |
 |---|---|
 | Saúde | `GET /api/v1/health` |
-| Conta | `POST /api/v1/auth/{register,login,refresh,logout}`, `GET /api/v1/auth/me` |
+| Conta | `POST /api/v1/auth/{register,login,refresh,logout,password}`, `GET /api/v1/auth/me` |
 | Sync E2E | `GET /api/v1/sync/meta`, `GET/PUT/DELETE /api/v1/sync/snapshot` (409 em versão obsoleta) |
 | Licença | `GET /api/v1/license/public-key`, `POST /api/v1/license/verify` |
 | Admin licenças | `GET/POST /api/v1/admin/licenses`, `GET/PATCH/DELETE /api/v1/admin/licenses/:id`, `POST …/reissue-code`, `DELETE …/activations/:deviceId`, `GET /api/v1/admin/stats` |

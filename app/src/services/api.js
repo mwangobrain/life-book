@@ -150,6 +150,7 @@ export function createApi({
     register: (body) => open('/auth/register', { method: 'POST', body }),
     login: (body) => open('/auth/login', { method: 'POST', body }),
     logout: (refreshToken) => authed('/auth/logout', { method: 'POST', body: { refreshToken } }),
+    changePassword: (body) => authed('/auth/password', { method: 'POST', body }),
     syncMeta: async () => (await authed('/sync/meta')).meta,
     getSnapshot: async () => (await authed('/sync/snapshot')).snapshot,
     putSnapshot: (body) => authed('/sync/snapshot', { method: 'PUT', body }),
