@@ -32,6 +32,11 @@
   box-sizing: border-box;
 }
 
+/* `display` nas classes não pode vencer o atributo `hidden` (formulário, painel do pedido). */
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
@@ -155,6 +160,13 @@ ul {
 .topo__nav a:focus-visible {
   color: var(--forest);
   text-decoration: underline;
+}
+
+.topo__nav a.botao,
+.topo__nav a.botao:hover,
+.topo__nav a.botao:focus-visible {
+  color: #fff;
+  text-decoration: none;
 }
 
 /* ---------- botões ---------- */
@@ -590,6 +602,18 @@ a:focus-visible {
   word-break: break-all;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .ficheiro {
   display: inline-flex;
   align-items: center;
@@ -597,13 +621,30 @@ a:focus-visible {
   font-family: var(--sans);
   font-size: 0.9rem;
   margin-bottom: 0.8rem;
+  cursor: pointer;
 }
 
-.ficheiro input {
-  width: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
+.ficheiro__botao {
+  display: inline-block;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--sand);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--forest);
+}
+
+.ficheiro__nome {
+  color: var(--umber);
+}
+
+.painel > .botao--pequeno {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.ficheiro:hover .ficheiro__botao,
+.ficheiro:focus-within .ficheiro__botao {
+  border-color: var(--gold-deep);
 }
 
 /* ---------- rodapé ---------- */

@@ -291,9 +291,15 @@
               <p id="comprovativo-estado" class="ajuda">
                 PDF ou imagem até 5 MB.
               </p>
-              <label class="ficheiro">
-                <span>Escolher ficheiro</span>
-                <input id="comprovativo" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" />
+              <label class="ficheiro" for="comprovativo">
+                <input
+                  id="comprovativo"
+                  class="sr-only"
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg,image/webp"
+                />
+                <span class="ficheiro__botao">Escolher ficheiro</span>
+                <span class="ficheiro__nome" id="comprovativo-nome">Nenhum ficheiro escolhido</span>
               </label>
               <button class="botao botao--pequeno" type="button" id="enviar-comprovativo">
                 Enviar comprovativo

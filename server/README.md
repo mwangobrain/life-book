@@ -35,13 +35,14 @@ Contrato normativo: [`../docs/api-contract.md`](../docs/api-contract.md) (v1.1).
 ## Chaves de licença
 
 - Chave privada Ed25519: `LICENSE_PRIVATE_KEY` (PEM) ou `LICENSE_PRIVATE_KEY_PATH` (ficheiro, 0600). Em desenvolvimento é gerada automaticamente em `data/keys/license-ed25519-private.pem`.
+- **Camada comercial** (§15): `GET /api/v1/public/packages`, pedido público em `/api/v1/license-requests` com referência de pagamento, comprovativo em `data/comprovativos` (fora do git, nome opaco, 5 MB, tipo confirmado pelos bytes), e painel em `/api/v1/admin/*` (pedidos, pacotes, contas com quota e consumo, definições e auditoria). A aprovação cria a conta com palavra-passe temporária, emite um código Ed25519 de um só utilizador (`sub` + `pkg`) e envia as credenciais por SMTP; sem SMTP, a mensagem fica pronta no painel. Quotas: `PUT /sync/snapshot` acima do pacote → `413 quota_exceeded`.
 - **Faça backup da chave privada**: sem ela não se emitem nem reemitem licenças.
 - A chave pública correspondente sai de `GET /api/v1/license/public-key`; o cliente deve fixá-la no build (nunca a pedir em runtime para o caminho offline).
 - Admin: bootstrap por `ADMIN_EMAIL`/`ADMIN_PASSWORD` ou `npm run admin:create -- --email a@b.c --password 'forte'`.
 
 ## Variáveis de ambiente
 
-Ver `.env.example`. Principais: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH`, `JWT_SECRET` (≥32), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `LICENSE_PRIVATE_KEY`/`LICENSE_PRIVATE_KEY_PATH`, `LICENSE_KEY_ID`, `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (testes), e para a Vida Digital `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`.
+Ver `.env.example`. Principais: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH`, `JWT_SECRET` (≥32), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `LICENSE_PRIVATE_KEY`/`LICENSE_PRIVATE_KEY_PATH`, `LICENSE_KEY_ID`, `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (testes), para a camada comercial `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`, e para a Vida Digital `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`.
 
 ### Chaves da Vida Digital (Render)
 

@@ -1,9 +1,9 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.5 (rev. 2026-12-24: §14.6 Melhorar o capítulo a partir do que o autor escreve) · **API version:** `v1` · **Data:** 2026-12-24
+> **Versão do contrato:** 1.6 (rev. 2026-12-25: §15 camada comercial — site público, pedido de licença, comprovativos, painel de administração, quotas e restauro) · **API version:** `v1` · **Data:** 2026-12-25
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
-> **Consumidores:** cliente web/desktop (`app/`), Livro Web público (browser), painel de administração.
+> **Consumidores:** cliente web/desktop (`app/`), site público (`site/`), Livro Web público (browser), painel de administração (`app/` → `#admin`).
 
 Este documento é normativo para a integração do sync no cliente. O servidor **nunca** vê o conteúdo em claro do snapshot sincronizado (cifra ponta-a-ponta AES-256-GCM feita no cliente).
 
@@ -64,7 +64,8 @@ Este documento é normativo para a integração do sync no cliente. O servidor *
 | 503 | `books_unavailable` | Falta a chave do Gemini para escrever livros (§14) |
 | 410 | `license_expired` | Licença expirada |
 | 410 | `share_expired` | Credencial do Livro Web expirou ou foi revogada |
-| 413 | `payload_too_large` | Corpo acima de `MAX_BODY_BYTES`, ou `ciphertext` acima de 8 MiB |
+| 413 | `payload_too_large` | Corpo acima de `MAX_BODY_BYTES`, ou `ciphertext` acima de 8 MiB, ou comprovativo acima de 5 MB |
+| 413 | `quota_exceeded` | Snapshot cifrado acima da quota do pacote da conta (§15.6); `details: { quotaBytes, size }` |
 | 415 | `unsupported_media_type` | `Content-Type` diferente de `application/json` em pedidos com corpo |
 | 422 | `validation_error` | Campos presentes mas com valores não aceites (tamanho, formato) — `details.fields` lista os campos |
 | 422 | `source_extraction_failed` | A página ou o documento não deu texto legível (ex.: início de sessão, PDF digitalizado); a mensagem indica a alternativa de colar o texto à mão |
@@ -149,13 +150,14 @@ Auth: Bearer. Resposta `200`:
 
 ```json
 {
-  "user": { "id": "usr_01J…", "email": "ana@exemplo.ao", "displayName": "Ana", "role": "user", "createdAt": "…" },
+  "user": { "id": "usr_01J…", "email": "ana@exemplo.ao", "displayName": "Ana", "role": "user", "createdAt": "…", "mustChangePassword": false },
   "sync": { "version": 3, "updatedAt": "2026-12-22T08:18:12.000Z", "size": 148203 },
-  "license": { "plan": "lifetime", "status": "active", "expiresAt": null, "activatedAt": "2026-12-22T08:11:00.000Z" }
+  "quota": { "bytes": 5368709120, "used": 148203 },
+  "license": { "plan": "lifetime", "status": "active", "expiresAt": null, "activatedAt": "2026-12-22T08:11:00.000Z", "packageGb": 5 }
 }
 ```
 
-`sync` é `null` se nunca houve snapshot; `license` é `null` se o utilizador nunca ativou uma.
+`sync` é `null` se nunca houve snapshot; `license` é `null` se o utilizador nunca ativou uma. `quota.bytes` é `null` quando a conta não tem pacote (sem limite) e `used` é o tamanho do snapshot cifrado. `mustChangePassword` é `true` nas contas criadas por aprovação de um pedido (§15.5) ou depois de um restauro de credenciais.
 
 ---
 
@@ -216,6 +218,7 @@ Regras:
 - Se `baseVersion` não corresponder → **`409 version_conflict`** com `details: { "currentVersion": 3, "updatedAt": "…" }`. O cliente deve então fazer `GET /sync/snapshot`, decifrar, **fundir registo a registo** (ver §4.6), e reenviar com a versão atual como `baseVersion`.
 - Validação (⇒ `422 validation_error`): `alg === "AES-256-GCM"`; `kdf.algorithm === "PBKDF2-HMAC-SHA256"`; `kdf.iterations` inteiro ≥ 100 000; `salt` Base64 de ≥ 16 bytes; `iv` Base64 de 12 bytes; `ciphertext` Base64, ≤ 8 MiB (após descodificar), mínimo 17 bytes; `deviceId` string 1–64 (opcional).
 - Conteúdo é opaco: o servidor não tenta descodificar nem validar JSON lá dentro.
+- Quota do pacote (§15.6): se o tamanho do `ciphertext` passar a `quota_bytes` da conta, a resposta é **`413 quota_exceeded`** com `details: { quotaBytes, size }`. Os dados locais e o snapshot já guardado não são tocados.
 
 Resposta `200`:
 
@@ -261,6 +264,7 @@ LV2.<payload_b64url>.<assinatura_b64url>
   {"v":1,"id":"lic_01J…","plan":"lifetime","iat":1797924000,"exp":null,"maxDevices":2}
   ```
   - `v`: versão do formato (`1`); `id`: id da licença; `plan`: `lifetime` | `annual` | `trial`; `iat`: emissão em segundos Unix; `exp`: expiração em segundos Unix ou `null`; `maxDevices`: 1–10. **Sem dados pessoais** no payload (nome/email ficam só na BD do servidor).
+  - Licenças emitidas pelo site (§15.5) acrescentam `sub` (id da conta, `usr_…`) e `pkg` (GB do pacote). São **de um utilizador só**: `maxDevices: 1` e o servidor recusa um código cujo `sub` não coincida com o `user_id` da licença (`404 license_invalid`). Clientes antigos ignoram os campos extra; a verificação offline continua a valer.
 - `assinatura_b64url`: assinatura **Ed25519** (64 bytes) sobre os bytes UTF-8 de `"LV2." + payload_b64url`, com a chave privada do servidor.
 - `GET /api/v1/license/public-key` (sem auth) devolve a chave pública para verificação offline:
   ```json
@@ -524,7 +528,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`.
 
 ---
 
@@ -965,4 +969,142 @@ Tabelas `books` (id, user_id, categoria, titulo, publico, paginas, fontes_json, 
 
 No cliente, o ecrã **Biblioteca** mostra as categorias em cartões e os livros do autor; o assistente de criação escolhe público, extensão e que fontes usar (memórias por etapa, pessoas, bens, Vida Digital); a vista de índice lista os capítulos; o editor por capítulo tem **Gerar**, **Regenerar**, **Melhorar** (com o campo opcional «O que queres melhorar?»; o texto do editor vai como rascunho) e **Guardar**, e a versão melhorada fica no editor, com aviso, até o autor guardar ou descartar; a exportação usa `print.css` para imprimir ou guardar em PDF e gera um ficheiro `.html` para guardar. Os livros privados são selados no dispositivo com a palavra-passe do envelope antes de saírem (o servidor só vê `cifrado`).
 
-*Este contrato (versão 1.5) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+---
+
+## 15. Camada comercial — site público, pedido de licença e administração
+
+Fecha o ciclo de venda: o site mostra a oferta e os pacotes, o cliente pede a licença e recebe uma **referência de pagamento**, envia o comprovativo, e o administrador aprova — o servidor cria a conta, emite um **código Ed25519 de um só utilizador** e entrega as credenciais.
+
+Princípios, válidos em todas as rotas desta secção:
+
+- **O admin nunca vê dados do cliente.** Só metadados: pedido, email, telefone, localidade, pacote, consumo em bytes e estado. O conteúdo do livro continua cifrado no cliente (§4).
+- **Um código = um utilizador.** As licenças emitidas aqui têm `maxDevices: 1`, ficam ligadas a `users.id` e o payload leva `sub` e `pkg` (§5.0); não se transferem.
+- **Nada de dados pessoais em logs.** Os comprovativos vivem em `server/data/comprovativos` (fora do git), com nome opaco; o email só existe na BD.
+
+### 15.1 `GET /api/v1/public/packages` (público)
+
+Devolve os pacotes ativos, por ordem. Sem `code` de erro próprio.
+
+```json
+{ "packages": [ { "id": "pkg_5gb", "nome": "Família", "gb": 5, "precoCentavos": 2500, "moeda": "EUR",
+                  "preco": 25, "ativo": true, "ordem": 2, "quotaBytes": 5368709120 } ] }
+```
+
+`precoCentavos: 0` significa «a combinar»; o site mostra «Preço a combinar».
+
+### 15.2 `POST /api/v1/license-requests` (público)
+
+```json
+{ "nome": "Ana Silva", "email": "ana@exemplo.ao", "telefone": "+244923000111",
+  "pais": "Angola", "cidade": "Luanda", "packageId": "pkg_5gb", "livroNome": "A minha vida" }
+```
+
+- `nome` 2–120, `email` válido, `telefone` 6–32, `pais`/`cidade` 2–80, `livroNome` 1–120, `packageId` de um pacote **ativo**.
+- Validação falhada → `422 validation_error` com `details.fields`.
+- Limite: 5 pedidos por hora por IP (`429 rate_limited`).
+
+Resposta `201`:
+
+```json
+{ "pedido": { "id": "req_01J…", "referencia": "LV-2026-00042", "estado": "pedido",
+              "pacote": { "nome": "Família", "gb": 5 }, "livro": "A minha vida",
+              "criadoEm": "…", "comprovativoRecebido": false },
+  "pagamento": { "iban": "AO06 …", "entidade": "…", "titular": "…", "nota": "…" },
+  "token": "<48 hex>" }
+```
+
+- **Referência de pagamento:** `PREFIXO-ANO-SEQUÊNCIA` (ex.: `LV-2026-00042`). O prefixo configura-se no painel (§15.8); a sequência é anual, começa em `00001` e vive em `reference_counters`. A referência é única na tabela.
+- **`token` só é devolvido nesta resposta.** É a chave do pedido: autoriza a leitura do estado, o recibo e o envio do comprovativo. Guardado só como SHA-256. Um pedido perdido resolve-se com o admin.
+
+### 15.3 `GET /api/v1/license-requests/:id` e `…/recibo` (público, com token)
+
+`?token=<token>` (ou cabeçalho `X-Request-Token`). Sem token válido → `404 not_found` (não revela existência).
+
+- `GET …/:id` → `200 { pedido: { referencia, estado, pacote, livro, criadoEm, comprovativoRecebido }, pagamento }`.
+- `GET …/:id/recibo?token=…` → `200 text/html`, página imprimível do pedido com a referência, os dados de pagamento, o pacote e o estado. É o «comprovativo do pedido» que o cliente descarrega ou imprime em PDF. `Cache-Control: no-store`, `noindex`.
+
+### 15.4 `POST /api/v1/license-requests/:id/comprovativo` (público, com token)
+
+```json
+{ "token": "<token do pedido>", "mimeType": "application/pdf", "data": "<ficheiro em Base64 padrão>" }
+```
+
+- Tipos aceites: `application/pdf`, `image/png`, `image/jpeg`, `image/webp`. O tipo é confirmado **pelos primeiros bytes** (magic number), não pelo que o cliente declara → `415 unsupported_media_type`.
+- Máximo **5 MB** (`COMPROVATIVO_MAX_BYTES`) → `413 payload_too_large`.
+- Ficheiro guardado em `server/data/comprovativos/<pedido>-<aleatório>.bin`, modo 600, fora do git; a BD guarda o nome, o tipo e o tamanho.
+- O estado passa a `comprovativo_recebido` (só a partir de `pedido`); um pedido `recusado` recusa o envio (`422`). Substituir o comprovativo apaga o anterior.
+- Resposta `200 { pedido: { … }, comprovativo: { bytes, mimeType, recebidoEm } }`. Limite: 10 envios por hora por IP.
+
+### 15.5 Aprovação, entrega e recusa (admin)
+
+Rotas com `auth: admin` (§6); não-admin → `403 forbidden`, sem Bearer → `401 unauthorized`. Todas registam auditoria (§15.8).
+
+| Rota | Efeito |
+|---|---|
+| `GET /api/v1/admin/license-requests?estado=&q=&limit=50&offset=0` | lista com `entrega` e `total` |
+| `GET /api/v1/admin/license-requests/:id` | pedido completo, incluindo a mensagem de entrega guardada |
+| `GET /api/v1/admin/license-requests/:id/comprovativo` | ficheiro binário (`Content-Disposition: attachment`, `no-store`) |
+| `POST …/:id/pay` | `pedido`/`comprovativo_recebido` → `pago` |
+| `POST …/:id/approve` | cria conta, emite licença, tenta entregar (ver abaixo) |
+| `POST …/:id/reject` `{ "nota": "3–500 caracteres" }` | → `recusado`; um pedido aprovado/entregue não se recusa |
+| `POST …/:id/resend` | repete a entrega da mensagem guardada; sem SMTP → `422` com `details.fields.smtp` |
+
+**Estados:** `pedido` → `comprovativo_recebido` → `pago` → `aprovado` → `entregue`, com `recusado` como saída (exceto depois da aprovação).
+
+**Aprovar** (`POST …/approve`) faz, numa transação:
+
+1. Recusa (`422`) se o email já tem conta — nesse caso usa-se o restauro de credenciais (§15.7).
+2. Cria `users` com `role: "user"`, `quota_bytes = gb × 1 GiB`, `must_change_password = 1` e uma palavra-passe temporária (hash argon2id).
+3. Cria `licenses` com `plan: "lifetime"`, `max_devices: 1`, `user_id`, `package_gb` e emite o código Ed25519 com `sub` e `pkg`.
+4. Envia o email de credenciais (assunto, email, palavra-passe temporária, endereço da app e o código) por SMTP.
+   - Enviado → estado `entregue`, `entrega.estado: "enviado"`.
+   - **Sem SMTP configurado** → estado `aprovado`, `entrega.estado: "por_enviar"` e `entrega.mensagem` com a mensagem pronta para o admin copiar; o código vai também na resposta (`licenca.codigo`).
+
+Resposta `200`:
+
+```json
+{ "pedido": { … "estado": "entregue" }, "conta": { "id": "usr_…", "quotaBytes": 5368709120 },
+  "licenca": { "id": "lic_…", "plan": "lifetime", "gb": 5, "codigo": null },
+  "entrega": { "email": "enviado", "mensagem": null } }
+```
+
+### 15.6 Quotas
+
+`users.quota_bytes` limita o snapshot cifrado de cada conta. No `PUT /sync/snapshot`, `ciphertext` acima da quota → **`413 quota_exceeded`** com `details: { quotaBytes, size }`; o snapshot guardado mantém-se intacto e a app explica o limite. `quota_bytes` NULL = sem limite (contas antigas). O consumo que o admin vê é `snapshots.size`, nunca o conteúdo.
+
+### 15.7 Contas e restauro de credenciais (admin)
+
+| Rota | Efeito |
+|---|---|
+| `GET /api/v1/admin/accounts?q=&limit=50&offset=0` | `{ accounts: [ { id, email, nome, criadoEm, quotaBytes, consumoBytes, sincronizadoEm, pacoteGb, plano, licenseId } ], total, limit, offset }` |
+| `PATCH /api/v1/admin/accounts/:id` `{ "quotaBytes": 10737418240 }`, `{ "gb": 10 }` ou `{ "quotaBytes": null }` | altera a quota |
+| `POST /api/v1/admin/accounts/:id/reset-password` | nova palavra-passe temporária, `must_change_password = 1`, **revoga os refresh tokens** da conta e envia por email (ou devolve `entrega.mensagem`) |
+
+O restauro repõe o acesso à conta. **Não lê nem altera dados**: o snapshot cifrado exige a palavra-passe de sincronização, que o servidor nunca teve.
+
+### 15.8 Pacotes, definições e auditoria (admin)
+
+- `GET|POST /api/v1/admin/packages`, `PATCH|DELETE /api/v1/admin/packages/:id`. Corpo: `{ nome, gb, precoCentavos, moeda, ativo, ordem }` (`gb` 1–1000, `precoCentavos` inteiro ≥ 0).
+- `GET|PATCH /api/v1/admin/settings`. Corpo parcial: `{ pagamento: { iban, entidade, titular, nota }, referencia: { prefixo } }`. O prefixo é normalizado para letras e números (máx. 8); os valores vivem na tabela `settings` e só são semeados pelas variáveis de ambiente na primeira vez.
+- `GET /api/v1/admin/audit?limit=100&offset=0` → `{ entries: [ { id, adminUserId, acao, alvoTipo, alvoId, detalhe, criadoEm } ], total }`.
+
+Ações auditadas: `pedido.pago`, `pedido.aprovado`, `pedido.recusado`, `pedido.entregue`, `pedido.comprovativo_aberto`, `pacote.criado`, `pacote.atualizado`, `pacote.removido`, `conta.quota_alterada`, `conta.palavra_passe_reposta`, `definicoes.atualizadas`. O `detalhe` leva ids e contagens, nunca email nem conteúdo.
+
+### 15.9 Persistência, ficheiros e configuração
+
+Tabelas criadas no arranque (`applySchema`): `packages`, `license_requests`, `reference_counters`, `settings`, `admin_audit`; colunas novas em `users` (`quota_bytes`, `license_id`, `must_change_password`) e em `licenses` (`user_id`, `package_gb`).
+
+| Variável | Para que serve |
+|---|---|
+| `PAYMENT_IBAN`, `PAYMENT_ENTITY`, `PAYMENT_HOLDER`, `PAYMENT_NOTE` | dados de pagamento iniciais (depois vivem no painel) |
+| `REFERENCE_PREFIX` | prefixo inicial da referência (default `LV`) |
+| `EVIDENCIAS_DIR` | pasta dos comprovativos (default `server/data/comprovativos`) |
+| `COMPROVATIVO_MAX_BYTES` | máximo do comprovativo (default 5 MiB) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME`, `SMTP_TIMEOUT_MS` | envio das credenciais; sem `SMTP_HOST`/`SMTP_FROM` a entrega fica «por enviar» |
+| `APP_PUBLIC_URL` | endereço da app citado nos emails (default `https://livro-vivo-app.onrender.com`) |
+
+O site público (`site/`) é estático: lê os pacotes de §15.1 e usa §15.2–§15.4. A origem do site tem de constar de `CORS_ORIGINS` (§9).
+
+---
+
+*Este contrato (versão 1.6) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

@@ -167,6 +167,10 @@ form,
   display: grid;
   gap: var(--s1);
 }
+.page-head > .btn {
+  width: fit-content;
+  justify-self: start;
+}
 .lead {
   font-size: 1.1875rem;
   color: var(--ink-muted);

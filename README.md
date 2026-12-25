@@ -22,10 +22,11 @@ empacotamento desktop Tauri v2 para Windows, macOS e Linux.
 
 ```
 livro-vivo-v2/
-  app/                      cliente web/desktop (15 rotas, 18 módulos) — entregue por Claude
-  server/                   servidor Node 20 + SQLite (auth, sync, licenças, Livro Web, testes)
+  app/                      cliente web/desktop (16 rotas, 19 módulos) — inclui o painel de administração
+  site/                     site público (HTML/CSS próprios, sem dependências) — oferta, pacotes e pedido
+  server/                   servidor Node 20 + SQLite (auth, sync, licenças, Livro Web, camada comercial, testes)
   desktop/                  wrapper Tauri v2, ícones, scripts de portátil, build IIFE
-  docs/api-contract.md      contrato da API v1.1 (normativo para o adapter do cliente)
+  docs/api-contract.md      contrato da API v1.6 (normativo para o adapter do cliente)
   docker-compose.yml        servidor em contentor (um comando)
   .env.example              variáveis do docker-compose
   scripts/package.mjs       empacotador: gera livro-vivo-v2.zip
@@ -77,6 +78,30 @@ No Tauri o service worker **não é registado**.
   verifica a assinatura **offline** com a chave pública fixada no build e mostra `verified` / `revoked`.
 - Sem licença, com licença revogada ou sem rede: **memórias, livro, envelopes selados e exportação funcionam sempre.**
 
+### Vender licenças (site, pedido e painel)
+
+O ciclo comercial está fechado de ponta a ponta:
+
+1. **Site público** (`site/`): oferta, funcionalidades, pacotes e perguntas frequentes; a aba **Pedir licença**
+   recolhe nome, email, telefone, país/cidade, pacote e nome do livro.
+2. **Pedido**: o servidor grava o pedido, devolve uma **referência de pagamento** (`PREFIXO-ANO-SEQUÊNCIA`,
+   ex.: `LV-2026-00042`) e os dados de pagamento. O cliente descarrega o **comprovativo do pedido**
+   (página imprimível) e envia o **comprovativo de pagamento** (PDF ou imagem até 5 MB).
+3. **Painel de administração** na app (`#admin`, ou `/admin` quando o alojamento reescreve o caminho):
+   lista de pedidos com estados `pedido → comprovativo recebido → pago → aprovado → entregue` (ou `recusado`),
+   abrir comprovativo, aprovar — cria a conta com a quota do pacote e emite **um código Ed25519 de um só
+   utilizador** —, recusar com nota, CRUD de pacotes, quotas e consumo por conta, reposição de
+   palavra-passe e auditoria de todas as ações.
+4. **Entrega**: ao aprovar, o servidor cria a conta com palavra-passe temporária e envia as credenciais para
+   o email do pedido. **Sem SMTP configurado**, o admin vê a mensagem pronta e o pedido fica «por enviar».
+
+O admin só vê metadados (email, pacote, consumo em bytes, pedidos). O conteúdo do livro continua cifrado
+no cliente: a reposição de credenciais repõe o acesso à conta, nunca lê dados.
+
+> **O que falta do lado do negócio:** preencher os dados de pagamento reais (IBAN, entidade, titular) e os
+> preços no painel (ou por variáveis de ambiente), e configurar o SMTP. Enquanto não houver SMTP, cada
+> aprovação exige copiar a mensagem à mão.
+
 ---
 
 ## 2. Para developers
@@ -111,13 +136,27 @@ cd server
 cp .env.example .env
 npm ci
 npm start          # http://127.0.0.1:8787/api/v1/health
-npm test           # 21 testes de integração (node:test)
+npm test           # 65 testes de integração (node:test)
 npm run admin:create -- --email admin@exemplo.ao --password 'password-forte-8+'
 ```
 
 - Chave Ed25519 de licenças: se `LICENSE_PRIVATE_KEY_PATH` não existir fora de produção é gerada em
   `server/data/keys/license-ed25519-private.pem` (faça backup; sem ela não se emitem licenças).
 - Detalhes, variáveis e limitações: [`server/README.md`](server/README.md).
+
+### Site (`site/`)
+
+Ficheiros estáticos, sem compilação:
+
+```bash
+cd site && npm run serve     # http://127.0.0.1:8100
+cd site && npm test          # 8 testes (node --test)
+```
+
+- **Render > Static Site**: Root Directory `site`, Build Command vazia, Publish Directory `.`.
+- `site/config.js` guarda o endereço da API (`window.LIVRO_VIVO_API`).
+- Acrescentar o endereço do site a `CORS_ORIGINS` no serviço da API.
+- Detalhes: [`site/README.md`](site/README.md).
 
 ### Desktop (`desktop/`)
 
@@ -207,6 +246,8 @@ apenas com servidor, desktop, contrato e documentação.
 | Admin licenças | `GET/POST /api/v1/admin/licenses`, `GET/PATCH/DELETE /api/v1/admin/licenses/:id`, `POST …/reissue-code`, `DELETE …/activations/:deviceId`, `GET /api/v1/admin/stats` |
 | Livro Web | `GET/POST /api/v1/book/shares`, `PATCH/DELETE /api/v1/book/shares/:id`, `POST /api/v1/book/public/:id/unlock`, `GET /api/v1/book/public/:id/content`, `GET /book/:id` (HTML) |
 | Livros | `GET /api/v1/books/categories` (público), `GET/POST /api/v1/books`, `GET/PATCH/DELETE /api/v1/books/:id`, `POST /api/v1/books/:id/outline`, `POST /api/v1/books/:id/chapters/:n/generate`, `POST /api/v1/books/:id/chapters/:n/improve`, `PATCH /api/v1/books/:id/chapters/:n` (§14) |
+| Comercial (público) | `GET /api/v1/public/packages`, `POST /api/v1/license-requests`, `GET /api/v1/license-requests/:id`, `GET …/:id/recibo` (HTML), `POST …/:id/comprovativo` (§15) |
+| Admin comercial | `GET /api/v1/admin/license-requests`, `GET …/:id`, `GET …/:id/comprovativo`, `POST …/{pay,approve,reject,resend}`, `GET/POST /api/v1/admin/packages`, `PATCH/DELETE …/packages/:id`, `GET /api/v1/admin/accounts`, `PATCH …/accounts/:id`, `POST …/accounts/:id/reset-password`, `GET/PATCH /api/v1/admin/settings`, `GET /api/v1/admin/audit` (§15) |
 | Vida Digital | `POST /api/v1/vida/search`, `GET /api/v1/vida/searches`, `GET/DELETE /api/v1/vida/searches/:id`, `PATCH /api/v1/vida/findings/:id` (§12); `GET/POST /api/v1/vida/sources`, `GET/PATCH/DELETE /api/v1/vida/sources/:id`, `POST …/approve`, `POST …/reject`, `GET …/:id` (§13) |
 
 Contrato completo, códigos de erro e regras de validação: [`docs/api-contract.md`](docs/api-contract.md).

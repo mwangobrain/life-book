@@ -878,7 +878,11 @@ export async function render(ctx) {
       ),
       h('span.espaco'),
       h('span.meta', {}, atual.email || ''),
-      h('button.btn.small.quiet', { type: 'button', onclick: sair }, 'Sair'),
+      h(
+        'button.btn.small.quiet',
+        { type: 'button', title: 'Termina a sessão de administração', onclick: sair },
+        'Sair',
+      ),
     );
 
     raiz.append(

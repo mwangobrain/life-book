@@ -104,14 +104,23 @@ async function fileToBase64(file) {
 export function createClient(baseUrl, fetchFn = (...args) => fetch(...args)) {
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const call = async (path, options = {}) => {
-    const response = await fetchFn(`${base}/api/v1${path}`, {
-      cache: 'no-store',
-      ...options,
-      headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(options.headers || {}),
-      },
-    });
+    // Sem resposta em 20 s (servidor a acordar, rede fraca) a página explica-se em vez de esperar.
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 20000) : null;
+    let response;
+    try {
+      response = await fetchFn(`${base}/api/v1${path}`, {
+        cache: 'no-store',
+        ...options,
+        ...(controller ? { signal: controller.signal } : {}),
+        headers: {
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.headers || {}),
+        },
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const text = await response.text();
     let body = null;
     try {
@@ -359,6 +368,12 @@ export function initSite(doc = document, win = window) {
     } finally {
       botao.disabled = false;
     }
+  });
+
+  containers.comprovativo.addEventListener('change', () => {
+    const escolhido = containers.comprovativo.files && containers.comprovativo.files[0];
+    const nome = doc.getElementById('comprovativo-nome');
+    if (nome) nome.textContent = escolhido ? escolhido.name : 'Nenhum ficheiro escolhido';
   });
 
   containers.enviar.addEventListener('click', async () => {
