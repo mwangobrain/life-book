@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.7 (rev. 2026-12-25: §16 voz para texto — gravar ou carregar um áudio na aba «Perguntas» e revê-lo antes de guardar) · **API version:** `v1` · **Data:** 2026-12-25
+> **Versão do contrato:** 1.8 (rev. 2026-12-25: §17 conversa segura — acompanhante por conversa, envelope cifrado no dispositivo e protocolo de apoio imediato) · **API version:** `v1` · **Data:** 2026-12-25
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), site público (`site/`), Livro Web público (browser), painel de administração (`app/` → `#admin`).
@@ -514,6 +514,7 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /vida/sources` | 10 / 60 min / utilizador (cada fonte gasta 1 extração e 1 proposta) |
 | `POST /books/:id/outline`, `POST /books/:id/chapters/:n/generate` e `POST /books/:id/chapters/:n/improve` | 5 / 60 min / utilizador (o mesmo limite para as três: cada uma é uma escrita completa do Gemini) |
 | `POST /transcribe` | 30 / 60 min / utilizador (cada transcrição é uma chamada ao Gemini com áudio) |
+| `POST /conversa` | 40 / 60 min / utilizador (cada mensagem é uma chamada ao Gemini) |
 | Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
 | Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
 
@@ -539,7 +540,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves).
 
 ---
 
@@ -1179,4 +1180,76 @@ Usa `GEMINI_API_KEY` e `GEMINI_MODEL` (§12). Sem chave a rota responde `503 tra
 
 ---
 
-*Este contrato (versão 1.7) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+## 17. Conversa segura — `POST /api/v1/conversa`
+
+Um acompanhante com quem se fala do que custa. **Não é terapia, não diagnostica e não substitui um psicólogo**: as instruções do modelo proíbem rótulos clínicos, diagnósticos, medicação e promessas de cura (§17.4). A conversa fica cifrada no dispositivo (§17.3) e o servidor **não guarda as mensagens nem as respostas**.
+
+### 17.1 Pedido
+
+`POST /api/v1/conversa`, Bearer de utilizador:
+
+```json
+{
+  "mensagens": [
+    { "papel": "utilizador", "texto": "Perdi o meu pai em outubro." },
+    { "papel": "acompanhante", "texto": "Lamento muito. Como têm sido os dias?" },
+    { "papel": "utilizador", "texto": "Difíceis à noite." }
+  ]
+}
+```
+
+- `papel` — `utilizador` ou `acompanhante`. A última mensagem tem de ser do utilizador.
+- `texto` — 1 a 4 000 caracteres por mensagem; a conversa toda até 48 000 caracteres; até 60 mensagens. Acima disso o cliente começa uma conversa nova (a antiga fica guardada).
+
+### 17.2 Resposta `200`
+
+```json
+{ "resposta": "Difíceis à noite costumam ser as piores. O que é que te aparece mais nessa hora?" }
+```
+
+A resposta não é guardada: o cliente acrescenta-a ao histórico e volta a selar o envelope no dispositivo. Nenhuma rota devolve conversas antigas.
+
+### 17.3 Modelo de privacidade
+
+- **No dispositivo**: cada conversa é um registo `conversas` com `id`, `createdAt`, `lastAt`, `count` e um **envelope** `{ v, alg, iterations, salt, iv, ct }` (PBKDF2-SHA-256 + AES-256-GCM, o mesmo do Ethical Will, §2 do app). O texto em claro nunca é gravado; a palavra-passe só existe em memória, enquanto a aplicação estiver aberta, e **não há recuperação**.
+- **Na rede**: as mensagens seguem para o servidor a cada resposta, porque o acompanhante é o Gemini (§12). O servidor não as grava nem as inclui em registos; a única tabela tocada é a de contas, para autenticar o pedido.
+- **No servidor**: nada. Nem histórico, nem resumo, nem título da conversa.
+- A conversa selada entra na cópia de segurança e na sincronização como qualquer registo: quem tiver a cópia sem a palavra-passe continua sem a ler.
+
+### 17.4 Instruções do acompanhante
+
+O `systemInstruction` enviado ao Gemini (texto completo em `server/src/conversa/index.js`) impõe: escutar primeiro e responder com as palavras da pessoa; **nunca diagnosticar** nem usar rótulos, escalas ou percentagens; dizer com clareza, se lhe pedirem um diagnóstico, que só um psicólogo ou médico que veja a pessoa o pode dar; não receitar nada; não inventar factos sobre a vida dela; propor no máximo uma pergunta ou um exercício curto; e, perante sinais de risco (vontade de se matar, de se ferir, de magoar alguém, abuso, violência), dizer que isso é sério, que não deve ficar sozinha e que procure ajuda imediata. Responde em português de Portugal, em 2 a 5 parágrafos curtos.
+
+### 17.5 Apoio imediato no cliente
+
+A app não depende do modelo para reconhecer risco: `src/core/conversa.js` tem uma lista de frases (português, com e sem acentos) e, quando alguma aparece numa mensagem do utilizador, mostra um bloco de apoio com **emergência nacional 111**, ambulância 112, bombeiros 115 e o Hospital Psiquiátrico de Luanda (+244 222 335 870), mais a indicação de falar com uma pessoa de confiança e de procurar uma urgência. Um falso positivo só acrescenta este bloco: nunca bloqueia a conversa nem esconde as mensagens.
+
+### 17.6 Erros
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `validation_error` | 422 | `mensagens` vazio, papel desconhecido, texto vazio ou acima de 4 000 caracteres, conversa acima de 60 mensagens ou 48 000 caracteres, última mensagem do acompanhante |
+| `conversa_unavailable` | 503 | falta `GEMINI_API_KEY` (`details.missing`) |
+| `provider_error` / `provider_timeout` | 502 / 504 | o Gemini falhou ou demorou (`CONVERSA_GEMINI_TIMEOUT_MS`); a app guarda a mensagem e oferece «Tentar outra vez» |
+| `rate_limited` | 429 | mais de 40 mensagens numa hora pelo mesmo utilizador |
+
+### 17.7 Cliente
+
+Rota **Conversa** (`#conversa`, grupo «O livro», a seguir ao Mapa emocional):
+
+- Primeiro acesso — escolher a palavra-passe da conversa (mínimo 8 caracteres, duas vezes) e um aviso à vista: não é terapia, e se estiver em perigo ligue o 111 (ou o número de emergência do país).
+- Conversas seguintes — abrir com a palavra-passe. A lista mostra data, número de mensagens e a última vez, nunca o conteúdo; permite apagar uma conversa.
+- Na conversa — as falas em bolhas (tu à direita, o acompanhante à esquerda), hora de cada uma, «O acompanhante está a escrever…», e «Trancar» para esquecer a palavra-passe. A mensagem é selada **antes** do pedido: se a resposta falhar, o que foi escrito não se perde e há «Tentar outra vez».
+- Sem conta ligada ao servidor a app diz o que falta (Os meus dados → Sincronização) e guarda a mensagem sem inventar resposta.
+
+### 17.8 Configuração
+
+| Variável | Default | Para que serve |
+|---|---|---|
+| `CONVERSA_GEMINI_TIMEOUT_MS` | 45 000 | espera máxima pelo Gemini |
+
+Usa `GEMINI_API_KEY` e `GEMINI_MODEL` (§12). Sem chave a rota responde `503 conversa_unavailable`.
+
+---
+
+*Este contrato (versão 1.8) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

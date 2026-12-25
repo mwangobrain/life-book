@@ -23,12 +23,14 @@ import * as vidaRoutes from './routes/vida.js';
 import * as vidaSourceRoutes from './routes/vida-sources.js';
 import * as bookIaRoutes from './routes/books.js';
 import * as vozRoutes from './routes/voz.js';
+import * as conversaRoutes from './routes/conversa.js';
 import * as comercialRoutes from './routes/comercial.js';
 import * as adminComercialRoutes from './routes/admin-comercial.js';
 import { createVidaService } from './vida/index.js';
 import { createSourcesService } from './vida/sources.js';
 import { createBooksService } from './books/index.js';
 import { createTranscribeService } from './voz/index.js';
+import { createConversaService } from './conversa/index.js';
 import { applySchema, seedDefaultPackages } from './schema.js';
 import { seedSettings } from './settings.js';
 import { createMailer } from './mail.js';
@@ -69,6 +71,7 @@ export function createApp({
   vidaProviders,
   booksProviders,
   vozProviders,
+  conversaProviders,
   mailer = null,
 }) {
   applySchema(db, { defaultPackages: false });
@@ -79,6 +82,7 @@ export function createApp({
   const sources = createSourcesService({ config, providers: vidaProviders });
   const books = createBooksService({ config, providers: booksProviders });
   const voz = createTranscribeService({ config, providers: vozProviders });
+  const conversa = createConversaService({ config, providers: conversaProviders });
   // O documento viaja em base64 (§13), por isso esta rota aceita um corpo maior que o normal.
   const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
   // O áudio também viaja em base64 (§16): a rota da voz aceita o corpo do tamanho do limite.
@@ -211,6 +215,9 @@ export function createApp({
       vozRoutes.transcribe,
       { auth: 'user', rate: 'transcribe', maxBodyBytes: vozBodyBytes },
     ],
+
+    // Conversa segura (§17): o histórico vai no pedido, o servidor não guarda nada.
+    ['POST', '/api/v1/conversa', conversaRoutes.conversar, { auth: 'user', rate: 'conversa' }],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({
@@ -278,6 +285,7 @@ export function createApp({
         sources,
         books,
         voz,
+        conversa,
         mailer: mail,
       };
       ctx.applyRate = makeRateApplier(ctx);
@@ -333,6 +341,7 @@ export function createApp({
       sources,
       books,
       voz,
+      conversa,
       mailer: mail,
     };
     ctx.applyRate = makeRateApplier(ctx);

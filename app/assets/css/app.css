@@ -1471,3 +1471,77 @@ pre.mensagem {
 .detalhe .sheet + .sheet {
   margin-top: var(--s2);
 }
+
+/* Conversa segura (§17): as falas, o aviso de apoio e o sítio de escrever. */
+.conversa {
+  display: grid;
+  gap: var(--s2);
+  max-width: 46rem;
+}
+.conversa-topo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.falas {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fala {
+  max-width: min(36rem, 92%);
+  padding: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.fala p {
+  margin: 0 0 0.35rem;
+  white-space: pre-wrap;
+  font-family: var(--serif);
+}
+.fala small {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+.fala.minha {
+  justify-self: end;
+  background: var(--surface-2);
+  border-color: var(--control-line);
+}
+.fala.acompanhante {
+  justify-self: start;
+}
+.apoio {
+  padding: var(--s2);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: #fbf1ef;
+}
+.apoio p {
+  margin: 0 0 var(--s1);
+}
+.apoio ul {
+  margin: 0 0 var(--s1);
+  padding-left: 1.1rem;
+}
+.apoio a {
+  color: var(--danger);
+  font-weight: 600;
+}
+.composer {
+  display: grid;
+  gap: var(--s1);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--border);
+}
+.composer textarea {
+  width: 100%;
+}
+.composer .actions {
+  align-items: center;
+  justify-content: space-between;
+}

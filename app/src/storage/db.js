@@ -30,6 +30,12 @@ const MIGRATIONS = [
       }
     });
   },
+  // v3 — Conversa segura: um envelope por conversa, por perfil.
+  function v3(db) {
+    if (!db.objectStoreNames.contains('conversas')) {
+      db.createObjectStore('conversas', { keyPath: ['profileId', 'id'] });
+    }
+  },
 ];
 
 /** @template T @param {IDBRequest<T>} request @returns {Promise<T>} */

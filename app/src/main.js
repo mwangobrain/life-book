@@ -15,6 +15,7 @@ import { render as inicio } from './features/inicio.js';
 import { render as linhaDoTempo } from './features/linha-do-tempo.js';
 import { render as pergunta } from './features/pergunta.js';
 import { render as mapa } from './features/mapa.js';
+import { render as conversa } from './features/conversa.js';
 import { render as livro } from './features/livro.js';
 import { render as biblioteca } from './features/biblioteca.js';
 import { render as busca } from './features/busca.js';
@@ -34,6 +35,7 @@ const views = {
   'linha-do-tempo': linhaDoTempo,
   pergunta,
   mapa,
+  conversa,
   livro,
   biblioteca,
   busca,

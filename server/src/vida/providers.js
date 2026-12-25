@@ -184,3 +184,41 @@ export async function geminiTranscribe({
   if (!text) throw new ProviderError('invalid', 0, 'O Gemini não devolveu texto para este áudio.');
   return text;
 }
+
+/**
+ * Uma conversa com o Gemini (§17): histórico de mensagens e uma instrução de sistema.
+ * Devolve o texto da resposta. Nada é guardado: quem chama decide o que fazer com ele.
+ * @param {{apiKey: string, model: string, messages: {role: 'user'|'acompanhante', text: string}[], system: string, timeoutMs?: number, fetchFn?: typeof fetch}} options
+ * @returns {Promise<string>}
+ */
+export async function geminiChat({
+  apiKey,
+  model,
+  messages,
+  system,
+  timeoutMs = 45000,
+  fetchFn = fetch,
+}) {
+  if (!apiKey) throw new ProviderError('missing_key', 0, 'Falta a chave do Gemini.');
+  const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`;
+  const data = await fetchJson(url, {
+    headers: { 'x-goog-api-key': apiKey },
+    body: {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: messages.map((m) => ({
+        role: m.role === 'acompanhante' ? 'model' : 'user',
+        parts: [{ text: m.text }],
+      })),
+      generationConfig: { temperature: 0.7, maxOutputTokens: 900 },
+    },
+    timeoutMs,
+    fetchFn,
+  });
+  const text =
+    (data?.candidates?.[0]?.content?.parts || [])
+      .map((p) => (typeof p.text === 'string' ? p.text : ''))
+      .join('')
+      .trim() || '';
+  if (!text) throw new ProviderError('invalid', 0, 'O Gemini não devolveu resposta.');
+  return text;
+}

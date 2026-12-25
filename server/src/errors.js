@@ -63,6 +63,13 @@ export const errors = {
   ) => new ApiError(422, 'source_extraction_failed', message),
   sourceLocked: (message = 'Esta fonte já foi aprovada ou rejeitada.') =>
     new ApiError(409, 'source_locked', message),
+  conversaUnavailable: (missing) =>
+    new ApiError(
+      503,
+      'conversa_unavailable',
+      'O acompanhante não está configurado no servidor.',
+      { missing, message: 'A conversa precisa da chave do Gemini (GEMINI_API_KEY).' },
+    ),
   transcribeUnavailable: (missing) =>
     new ApiError(
       503,

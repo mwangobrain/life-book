@@ -30,6 +30,7 @@ export const COLLECTIONS = Object.freeze([
   'vida',
   'vidaSearches',
   'vidaFindings',
+  'conversas',
   'conflicts',
 ]);
 
@@ -79,6 +80,21 @@ const RECORDS = {
     maritalStatus: str,
     zodiacEnabled: bool,
     createdAt: str,
+  }),
+  // Conversa segura (§17): só o envelope cifrado, as datas e a contagem. Nada em claro.
+  conversas: shape({
+    ...base,
+    createdAt: str,
+    lastAt: str,
+    count: num,
+    envelope: shape({
+      v: num,
+      alg: str,
+      iterations: num,
+      salt: str,
+      iv: str,
+      ct: str,
+    }),
   }),
   memories: shape({
     ...base,

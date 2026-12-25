@@ -208,6 +208,9 @@ export function createApi({
       authed(`/books/${encodeURIComponent(id)}/chapters/${numero}`, { method: 'PATCH', body }),
     deleteBook: (id) => authed(`/books/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+    // Conversa segura (§17): o histórico vai no pedido e não fica guardado no servidor.
+    conversar: (body) => authed('/conversa', { method: 'POST', body, timeoutMs: 90000 }),
+
     // Voz para texto (§16): o áudio vai em base64 e o servidor devolve o texto.
     // Um áudio longo pode levar perto de um minuto a transcrever.
     transcribeAudio: (body) => authed('/transcribe', { method: 'POST', body, timeoutMs: 120000 }),

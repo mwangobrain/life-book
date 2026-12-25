@@ -73,6 +73,8 @@ export function loadConfig(env = process.env) {
     transcribeGeminiTimeoutMs: intOr(env.TRANSCRIBE_GEMINI_TIMEOUT_MS, 45000),
     transcribeMaxBytes: intOr(env.TRANSCRIBE_MAX_BYTES, 12 * 1024 * 1024),
     transcribeMaxChars: intOr(env.TRANSCRIBE_MAX_CHARS, 20000),
+    // Conversa segura (§17): o acompanhante responde com o Gemini.
+    conversaGeminiTimeoutMs: intOr(env.CONVERSA_GEMINI_TIMEOUT_MS, 45000),
 
     // Camada comercial (§15): pedidos, comprovativos e entrega de credenciais.
     comprovativosDir: path.resolve(
