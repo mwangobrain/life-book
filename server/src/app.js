@@ -24,6 +24,7 @@ import * as vidaSourceRoutes from './routes/vida-sources.js';
 import * as bookIaRoutes from './routes/books.js';
 import * as vozRoutes from './routes/voz.js';
 import * as conversaRoutes from './routes/conversa.js';
+import * as collabRoutes from './routes/collab.js';
 import * as comercialRoutes from './routes/comercial.js';
 import * as adminComercialRoutes from './routes/admin-comercial.js';
 import { createVidaService } from './vida/index.js';
@@ -87,6 +88,8 @@ export function createApp({
   const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
   // O áudio também viaja em base64 (§16): a rota da voz aceita o corpo do tamanho do limite.
   const vozBodyBytes = Math.ceil((config.transcribeMaxBytes * 4) / 3) + 128 * 1024;
+  // A memória enviada por link leva texto e uma imagem em base64 (§18).
+  const collabBodyBytes = Math.ceil((config.collabMaxFileBytes * 4) / 3) + 512 * 1024;
 
   const defs = [
     ['GET', '/api/v1/health', health, { rate: 'publicRead' }],
@@ -218,6 +221,38 @@ export function createApp({
 
     // Conversa segura (§17): o histórico vai no pedido, o servidor não guarda nada.
     ['POST', '/api/v1/conversa', conversaRoutes.conversar, { auth: 'user', rate: 'conversa' }],
+
+    // Colaboração à distância (§18): o autor cria links; quem colabora não tem conta.
+    ['POST', '/api/v1/collab/links', collabRoutes.createLink, { auth: 'user' }],
+    ['GET', '/api/v1/collab/links', collabRoutes.listLinks, { auth: 'user' }],
+    ['DELETE', '/api/v1/collab/links/:id', collabRoutes.revokeLink, { auth: 'user' }],
+    ['GET', '/api/v1/collab/links/:token', collabRoutes.publicLink, { rate: 'collabPublic' }],
+    [
+      'POST',
+      '/api/v1/collab/links/:token/transcribe',
+      collabRoutes.transcribePublic,
+      { rate: 'collabTranscribe', maxBodyBytes: vozBodyBytes },
+    ],
+    [
+      'POST',
+      '/api/v1/collab/links/:token/submissions',
+      collabRoutes.submit,
+      { rate: 'collabSubmit', maxBodyBytes: collabBodyBytes },
+    ],
+    ['POST', '/api/v1/collab/links/:token/invites', collabRoutes.invite, { rate: 'collabInvite' }],
+    ['GET', '/api/v1/collab/submissions', collabRoutes.listSubmissions, { auth: 'user' }],
+    [
+      'GET',
+      '/api/v1/collab/submissions/:id/media',
+      collabRoutes.submissionMedia,
+      { auth: 'user' },
+    ],
+    [
+      'POST',
+      '/api/v1/collab/submissions/:id/review',
+      collabRoutes.reviewSubmission,
+      { auth: 'user', rate: 'collabReview' },
+    ],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({

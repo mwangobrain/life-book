@@ -20,6 +20,8 @@ export const errors = {
   forbidden: (message = 'Sem permissão.') => new ApiError(403, 'forbidden', message),
   licenseRevoked: (message = 'Licença revogada.') => new ApiError(403, 'license_revoked', message),
   notFound: (message = 'Recurso não encontrado.') => new ApiError(404, 'not_found', message),
+  gone: (message = 'Este recurso já não está disponível.') => new ApiError(410, 'gone', message),
+  conflict: (message = 'Esta ação já não é possível.') => new ApiError(409, 'conflict', message),
   licenseInvalid: (message = 'Código de licença inválido.') =>
     new ApiError(404, 'license_invalid', message),
   methodNotAllowed: (message = 'Método não permitido.') =>

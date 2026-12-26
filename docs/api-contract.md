@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.8 (rev. 2026-12-25: §17 conversa segura — acompanhante por conversa, envelope cifrado no dispositivo e protocolo de apoio imediato) · **API version:** `v1` · **Data:** 2026-12-25
+> **Versão do contrato:** 1.9 (rev. 2026-12-26: §18 colaboração à distância — link público, memória escrita ou ditada, aprovação, agradecimento e convites) · **API version:** `v1` · **Data:** 2026-12-26
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), site público (`site/`), Livro Web público (browser), painel de administração (`app/` → `#admin`).
@@ -515,6 +515,10 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /books/:id/outline`, `POST /books/:id/chapters/:n/generate` e `POST /books/:id/chapters/:n/improve` | 5 / 60 min / utilizador (o mesmo limite para as três: cada uma é uma escrita completa do Gemini) |
 | `POST /transcribe` | 30 / 60 min / utilizador (cada transcrição é uma chamada ao Gemini com áudio) |
 | `POST /conversa` | 40 / 60 min / utilizador (cada mensagem é uma chamada ao Gemini) |
+| `GET /collab/links/:token` | 60 / 60 min / endereço |
+| `POST /collab/links/:token/submissions` | 20 / 60 min / endereço e link |
+| `POST /collab/links/:token/transcribe` | 30 / 60 min / endereço e link |
+| `POST /collab/links/:token/invites` | 5 / 60 min / endereço e link (até 5 emails por pedido) |
 | Restantes rotas autenticadas | 300 / min / utilizador (600 / min / IP) |
 | Rotas públicas de leitura (`health`, `book/public/:id/content`) | 120 / min / IP |
 
@@ -540,7 +544,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`.
 
 ---
 
@@ -1252,4 +1256,91 @@ Usa `GEMINI_API_KEY` e `GEMINI_MODEL` (§12). Sem chave a rota responde `503 con
 
 ---
 
-*Este contrato (versão 1.8) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+## 18. Colaboração à distância — links públicos
+
+Quem tem a memória não tem a aplicação. O autor cria um link, manda-o por mensagem ou email, e a pessoa escreve ou dita num editor no browser, sem conta e sem instalar nada. A memória só entra no livro quando o autor aprova; a aprovação manda um email de agradecimento a quem enviou. O mesmo link serve para a pessoa convidar outra.
+
+### 18.1 O autor cria o link
+
+`POST /api/v1/collab/links` (Bearer de utilizador):
+
+```json
+{ "ownerName": "Miguel Diogo Evaristo", "stage": "infantil", "question": "Qual é a primeira coisa de que te lembras?" }
+```
+
+Resposta `201`:
+
+```json
+{ "link": { "id": "cl_…", "token": "<48 hex>", "url": "https://livro-vivo-app.onrender.com/colab.html?t=…", "question": "…", "stage": "infantil", "createdAt": "…", "expiresAt": "…", "revoked": false } }
+```
+
+`ownerName` é o nome que quem colabora vê (vem do perfil). `stage` e `question` são opcionais. O link vale `COLLAB_LINK_DAYS` dias (60 por omissão).
+
+- `GET /api/v1/collab/links` (autenticado) — os links do autor, com `pending`.
+- `DELETE /api/v1/collab/links/:id` (autenticado) — fecha o link; quem o tiver deixa de enviar.
+
+### 18.2 A página pública
+
+`GET /api/v1/collab/links/:token` — sem sessão. Devolve `{ ownerName, question, stage, expiresAt }`, ou `404` se o link não existe ou foi fechado, ou `410 gone` se expirou.
+
+O editor é `app/colab.html` (com `colab.js` e `assets/css/colab.css`), servido no alojamento estático. Lê o token de `?t=`, usa a API pública e aceita `?api=` para apontar a outro servidor.
+
+### 18.3 Enviar a memória
+
+`POST /api/v1/collab/links/:token/submissions` — sem sessão:
+
+```json
+{ "authorName": "Tia Amélia", "authorEmail": "amelia@exemplo.ao", "title": "A tarde do poço",
+  "narrative": "Estávamos os três no quintal…", "transcribed": true,
+  "image": "<base64>", "imageType": "image/jpeg", "imageName": "quintal.jpg" }
+```
+
+- `narrative` até 20 000 caracteres; `title` até 160; `authorName` até 120; `authorEmail` válido (é o endereço do agradecimento).
+- `image` é opcional: JPG, PNG ou WebP até `COLLAB_MAX_FILE_BYTES` (5 MB). Fica em `dataDir/collab/<id>.<ext>`.
+- Resposta `201 { received: true, id }`.
+
+`POST /api/v1/collab/links/:token/transcribe` — sem sessão, o mesmo corpo do §16 (`{ audio, mimeType }`). O áudio **não é guardado**: só o texto volta, e é esse texto que segue na submissão.
+
+### 18.4 O autor revê
+
+- `GET /api/v1/collab/submissions?status=pending|approved|rejected|all` (autenticado) — até 100 por pedido, com `authorName`, `title`, `narrative`, `transcribed`, `hasImage`, `stage`, `createdAt`, `thanked`.
+- `GET /api/v1/collab/submissions/:id/media` (autenticado) — a imagem em base64, **só enquanto a memória está à espera**.
+- `POST /api/v1/collab/submissions/:id/review` (autenticado) — `{ "decision": "approve" | "reject" }`.
+
+Na aprovação o servidor manda o agradecimento a `authorEmail` e responde `{ status: "approved", thanked: true|false, email }`; `thanked: false` quando o SMTP não está configurado (o texto fica pronto a reenviar). Em qualquer das decisões a imagem é apagada do servidor. Rever duas vezes devolve `409 conflict`.
+
+### 18.5 Convites
+
+`POST /api/v1/collab/links/:token/invites` — sem sessão:
+
+```json
+{ "inviterName": "Tia Amélia", "emails": ["primo@exemplo.ao"], "message": "Lembras-te do verão no Lubango?" }
+```
+
+Até 5 emails por pedido; o servidor envia o convite com o mesmo link e uma mensagem calorosa. Resposta `{ sent, pending }`: `pending` são os que ficaram por enviar (sem SMTP). Cada convite fica registado em `collab_invites` (email, data, se saiu).
+
+### 18.6 Privacidade
+
+- O texto e a imagem de uma memória **à espera de decisão ficam no servidor em claro** (a base do servidor não tem a frase-passe do autor). Entram cifrados no livro local só depois de aprovados, e a imagem é apagada do servidor na decisão.
+- O áudio nunca é guardado: é transcrito e devolvido como texto (§16).
+- Os links não dão acesso ao livro: só permitem enviar e convidar. Fechar um link corta os dois.
+
+### 18.7 Erros
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `validation_error` | 422 | faltam nome, email válido, título ou texto; imagem fora de JPG/PNG/WebP; convite sem emails |
+| `payload_too_large` | 413 | imagem acima de 5 MB ou áudio acima do limite do §16 |
+| `not_found` | 404 | link inexistente, fechado, ou memória que não é do autor |
+| `gone` | 410 | link expirado |
+| `conflict` | 409 | memória já revista |
+| `rate_limited` | 429 | limites do §8 |
+| `transcribe_unavailable` | 503 | falta a chave do Gemini na transcrição pública |
+
+### 18.8 Cliente
+
+Na página **Colaboração** da app: criar o link (etapa e pergunta opcionais), copiar, ver os links com quantas memórias esperam e fechá-los; e, em «Chegaram por link», ler cada memória, aprovar (entra no livro com a fotografia e o nome de quem a enviou) ou recusar. Sem conta ligada ao servidor, a página diz o que falta para poder convidar à distância.
+
+---
+
+*Este contrato (versão 1.9) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

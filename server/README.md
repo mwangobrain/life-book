@@ -42,7 +42,7 @@ Contrato normativo: [`../docs/api-contract.md`](../docs/api-contract.md) (v1.1).
 
 ## Variáveis de ambiente
 
-Ver `.env.example`. Principais: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH`, `JWT_SECRET` (≥32), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `LICENSE_PRIVATE_KEY`/`LICENSE_PRIVATE_KEY_PATH`, `LICENSE_KEY_ID`, `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (testes), para a camada comercial `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`, conversa segura `CONVERSA_GEMINI_TIMEOUT_MS`, voz para texto `TRANSCRIBE_GEMINI_TIMEOUT_MS`/`TRANSCRIBE_MAX_BYTES`/`TRANSCRIBE_MAX_CHARS` (usa `GEMINI_API_KEY`), e para a Vida Digital `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`.
+Ver `.env.example`. Principais: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH`, `JWT_SECRET` (≥32), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `LICENSE_PRIVATE_KEY`/`LICENSE_PRIVATE_KEY_PATH`, `LICENSE_KEY_ID`, `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (testes), para a camada comercial `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`, colaboração à distância `COLLAB_LINK_DAYS`/`COLLAB_MAX_FILE_BYTES`, conversa segura `CONVERSA_GEMINI_TIMEOUT_MS`, voz para texto `TRANSCRIBE_GEMINI_TIMEOUT_MS`/`TRANSCRIBE_MAX_BYTES`/`TRANSCRIBE_MAX_CHARS` (usa `GEMINI_API_KEY`), e para a Vida Digital `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`.
 
 ### Chaves da Vida Digital (Render)
 
@@ -54,10 +54,11 @@ No painel do serviço da API: **Environment** → *Add Environment Variable* →
 server/
   src/server.js        arranque HTTP + bootstrap admin
   src/app.js           router, auth, rate limiting, erros
-  src/routes/          auth, sync, license, admin, book, vida, vida-sources, books, voz, conversa
+  src/routes/          auth, sync, license, admin, book, vida, vida-sources, books, voz, conversa, collab
   src/vida/            pesquisa (Tavily/Gemini), fontes próprias e documentos
   src/voz/             transcrição de áudio (Gemini) — o áudio não é guardado
   src/conversa/        acompanhante da conversa segura — nada é guardado
+  src/collab/          links públicos de colaboração e textos dos emails
   src/license.js       Ed25519 (emitir/verificar código)
   src/crypto.js        argon2id, JWT HS256, helpers
   src/schema.js        esquema SQL idempotente

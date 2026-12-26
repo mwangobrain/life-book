@@ -76,6 +76,10 @@ export function loadConfig(env = process.env) {
     // Conversa segura (§17): o acompanhante responde com o Gemini.
     conversaGeminiTimeoutMs: intOr(env.CONVERSA_GEMINI_TIMEOUT_MS, 45000),
 
+    // Colaboração à distância (§18): link público e memórias enviadas.
+    collabLinkDays: intOr(env.COLLAB_LINK_DAYS, 60),
+    collabMaxFileBytes: intOr(env.COLLAB_MAX_FILE_BYTES, 5 * 1024 * 1024),
+
     // Camada comercial (§15): pedidos, comprovativos e entrega de credenciais.
     comprovativosDir: path.resolve(
       ROOT_DIR,

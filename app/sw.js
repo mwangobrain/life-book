@@ -3,12 +3,13 @@
  * Nunca guarda dados do utilizador nem respostas da API.
  * Ficheiro gerado por `npm run build` a partir de scripts/sw.template.js.
  */
-const VERSION = '107ecde90650';
+const VERSION = 'b0efa8e26145';
 const PREFIX = 'livro-vivo-shell-';
 const CACHE = PREFIX + VERSION;
 const SHELL = [
   "./",
   "assets/css/app.css",
+  "assets/css/colab.css",
   "assets/css/print.css",
   "assets/css/tokens.css",
   "assets/icons/icon-192.png",
@@ -43,6 +44,7 @@ const SHELL = [
   "src/features/bens.js",
   "src/features/biblioteca.js",
   "src/features/busca.js",
+  "src/features/colaboracao-distante.js",
   "src/features/colaboracao.js",
   "src/features/conversa.js",
   "src/features/dados.js",

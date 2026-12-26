@@ -208,6 +208,20 @@ export function createApi({
       authed(`/books/${encodeURIComponent(id)}/chapters/${numero}`, { method: 'PATCH', body }),
     deleteBook: (id) => authed(`/books/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+    // Colaboração à distância (§18): o autor cria links; quem colabora não tem conta.
+    collabCreateLink: (body) => authed('/collab/links', { method: 'POST', body }),
+    collabLinks: () => authed('/collab/links'),
+    collabRevokeLink: (id) =>
+      authed(`/collab/links/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    collabSubmissions: (status = 'pending') =>
+      authed(`/collab/submissions?status=${encodeURIComponent(status)}`),
+    collabSubmissionMedia: (id) => authed(`/collab/submissions/${encodeURIComponent(id)}/media`),
+    collabReview: (id, decision) =>
+      authed(`/collab/submissions/${encodeURIComponent(id)}/review`, {
+        method: 'POST',
+        body: { decision },
+      }),
+
     // Conversa segura (§17): o histórico vai no pedido e não fica guardado no servidor.
     conversar: (body) => authed('/conversa', { method: 'POST', body, timeoutMs: 90000 }),
 

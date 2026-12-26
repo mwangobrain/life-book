@@ -12,6 +12,7 @@ import {
 } from '../core/collab.js';
 import { uid } from '../core/text.js';
 import { formatDate } from '../core/dates.js';
+import { colaboracaoDistante } from './colaboracao-distante.js';
 
 const STATUS = { pending: 'à espera de aprovação', approved: 'aprovado', rejected: 'rejeitado' };
 const scopeName = (c) => (stageById(c.scope) ? stageById(c.scope).name : 'Todas as etapas');
@@ -278,10 +279,12 @@ export function render(ctx) {
       'Colaboração',
       'Outras pessoas acrescentam o que recordam. Tu decides o que entra no livro.',
     ),
+    colaboracaoDistante(ctx),
+    h('h2', {}, 'Neste dispositivo'),
     h('div.tabs', { role: 'tablist', 'aria-label': 'Papel' }, buttons),
     panels,
     honesty(
-      'Os colaboradores escrevem neste dispositivo, contigo. Ainda não há contas próprias nem convites à distância.',
+      'Neste dispositivo, os colaboradores escrevem contigo, sem contas próprias. Para quem está longe, usa o link acima.',
     ),
   );
 }

@@ -222,6 +222,48 @@ export function applySchema(db, { defaultPackages = true } = {}) {
     );
 
     -- Auditoria de tudo o que o admin faz. Só ids e ações: sem dados pessoais nem conteúdo.
+    -- Colaboração à distância (§18): link público, memórias enviadas, convites.
+    CREATE TABLE IF NOT EXISTS collab_links (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      owner_name TEXT NOT NULL,
+      stage TEXT,
+      question TEXT,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_collab_links_user ON collab_links(user_id);
+
+    CREATE TABLE IF NOT EXISTS collab_submissions (
+      id TEXT PRIMARY KEY,
+      link_id TEXT NOT NULL REFERENCES collab_links(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      author_name TEXT NOT NULL,
+      author_email TEXT NOT NULL,
+      title TEXT NOT NULL,
+      narrative TEXT NOT NULL,
+      transcribed INTEGER NOT NULL DEFAULT 0,
+      media_type TEXT,
+      media_name TEXT,
+      media_path TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      thanks_sent_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_collab_sub_user ON collab_submissions(user_id, status);
+    CREATE INDEX IF NOT EXISTS idx_collab_sub_link ON collab_submissions(link_id);
+
+    CREATE TABLE IF NOT EXISTS collab_invites (
+      id TEXT PRIMARY KEY,
+      link_id TEXT NOT NULL REFERENCES collab_links(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      sent_at TEXT NOT NULL,
+      sent INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS admin_audit (
       id TEXT PRIMARY KEY,
       admin_user_id TEXT,

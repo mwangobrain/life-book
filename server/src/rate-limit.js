@@ -54,6 +54,12 @@ export const RATE_RULES = {
   vidaSources: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Cada índice ou capítulo é uma escrita completa do Gemini: 5 por hora por utilizador.
   bookGenerate: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'user' },
+  // Colaboração pública (§18): limites por endereço e por link, sem conta.
+  collabPublic: { limit: 60, windowMs: 60 * 60 * 1000, scope: 'ip' },
+  collabSubmit: { limit: 20, windowMs: 60 * 60 * 1000, scope: 'ip+share' },
+  collabTranscribe: { limit: 30, windowMs: 60 * 60 * 1000, scope: 'ip+share' },
+  collabInvite: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'ip+share' },
+  collabReview: { limit: 300, windowMs: 60 * 1000, scope: 'user' },
   // Cada mensagem à conversa é uma chamada ao Gemini: 40 por hora por utilizador.
   conversa: { limit: 40, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Cada transcrição gasta uma chamada ao Gemini com áudio: 30 por hora por utilizador.

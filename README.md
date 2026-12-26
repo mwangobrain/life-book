@@ -82,6 +82,7 @@ No Tauri o service worker **não é registado**.
 
 - **Perguntas**: além de escrever, podes **gravar a tua voz** ou carregar um áudio, e o texto transcrito entra em «O que aconteceu» para revires (precisa da conta ligada ao servidor; o áudio não fica guardado — contrato §16). Cada memória pode levar **quando aconteceu**, mesmo que só o ano, marcada como aproximada.
 - **Mapa emocional**: depois do gráfico, **«O que o mapa mostra»** lê as memórias em palavras — etapas por contar, emoções que regressam, memórias sem emoção marcada ou sem data — e propõe três perguntas por onde continuar. São padrões do que escreveste: não é um diagnóstico.
+- **Colaboração à distância**: crias um link, quem tem a memória abre-o no browser (sem conta nem instalação), escreve ou grava a voz, anexa uma fotografia e envia; só entra no livro quando aprovares, e a aprovação agradece por email (contrato §18).
 - **Conversa**: um acompanhante para falar do que custa, dentro de um envelope cifrado com palavra-passe própria; o servidor não guarda as mensagens e há apoio imediato à vista quando aparecem sinais de risco (contrato §17).
 
 ### Vender licenças (site, pedido e painel)
