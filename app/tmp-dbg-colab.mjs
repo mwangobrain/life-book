@@ -1,0 +1,13 @@
+import puppeteer from 'puppeteer-core';
+const url = process.argv[2];
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome-stable', args: ['--no-sandbox'] });
+const page = await browser.newPage();
+const logs = [];
+page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
+page.on('console', (m) => logs.push(m.type() + ': ' + m.text()));
+page.on('response', (r) => { if (r.url().includes('/api/')) logs.push('resp ' + r.status() + ' ' + r.url()); });
+await page.goto(url, { waitUntil: 'domcontentloaded' });
+await new Promise((r) => setTimeout(r, 4000));
+console.log('texto:', (await page.evaluate(() => document.body.textContent)).replace(/\s+/g, ' ').slice(0, 300));
+console.log('logs:', logs.slice(0, 10));
+await browser.close();

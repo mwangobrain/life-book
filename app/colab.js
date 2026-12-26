@@ -12,8 +12,11 @@ const API =
 const token = new URLSearchParams(location.search).get('t') || '';
 const estado = document.getElementById('estado');
 
-const el = (tag, attrs = {}, ...filhos) => {
+const el = (seletor, attrs = {}, ...filhos) => {
+  // 'form.formulario' vira <form class="formulario">, como o h() da aplicação.
+  const [tag, ...classes] = String(seletor).split('.');
   const node = document.createElement(tag);
+  if (classes.length) node.className = classes.join(' ');
   Object.entries(attrs).forEach(([chave, valor]) => {
     if (chave.startsWith('on')) node.addEventListener(chave.slice(2), valor);
     else if (valor === true) node.setAttribute(chave, '');

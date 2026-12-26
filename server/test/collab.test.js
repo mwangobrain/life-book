@@ -179,6 +179,35 @@ test('Colaboração: quem escreve convida outra pessoa com uma mensagem', async 
   }
 });
 
+test('Colaboração: um envio que rebenta não derruba o convite nem a aprovação', async () => {
+  const mailer = {
+    configured: true,
+    async send() {
+      throw new Error('SMTP sem palavra-passe');
+    },
+  };
+  const srv = await startTestServer({ mailer });
+  try {
+    const user = await registerUser(srv);
+    const link = await comLink(srv, user, mailer);
+    const convite = await srv.request('POST', `/collab/links/${link.token}/invites`, {
+      body: { inviterName: 'Tia Amélia', emails: ['primo@exemplo.ao'], message: 'Olá' },
+    });
+    assert.equal(convite.status, 200, JSON.stringify(convite.body));
+    assert.equal(convite.body.pending, 1);
+
+    const envio = await submeter(srv, link.token);
+    const decisao = await srv.request('POST', `/collab/submissions/${envio.body.id}/review`, {
+      token: user.accessToken,
+      body: { decision: 'approve' },
+    });
+    assert.equal(decisao.status, 200);
+    assert.equal(decisao.body.thanked, false);
+  } finally {
+    await srv.stop();
+  }
+});
+
 test('Colaboração: sem SMTP o envio fica por enviar, mas a memória entra', async () => {
   const mailer = { configured: false, sent: [], async send() { return { sent: false, reason: 'smtp_nao_configurado' }; } };
   const srv = await startTestServer({ mailer });

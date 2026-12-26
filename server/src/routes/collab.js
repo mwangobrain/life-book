@@ -16,6 +16,18 @@ const MEDIA_TIPOS = Object.freeze({
 
 const limpo = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 
+/**
+ * Um email que falha não pode derrubar a memória nem o convite: fica «por enviar».
+ * (Acontece quando o SMTP está sem palavra-passe ou o fornecedor recusa.)
+ */
+async function tentarEnviar(ctx, mensagem) {
+  try {
+    return await ctx.mailer.send(mensagem);
+  } catch {
+    return { sent: false, reason: 'envio_falhou' };
+  }
+}
+
 function linkValido(ctx, token) {
   if (!TOKEN_OK.test(String(token || ''))) throw errors.notFound();
   const row = ctx.db.prepare('SELECT * FROM collab_links WHERE token = ?').get(String(token));
@@ -235,7 +247,7 @@ export async function invite(ctx) {
       link: url,
       mensagem,
     });
-    const resultado = await ctx.mailer.send({ to: email, subject: assunto, text: texto });
+    const resultado = await tentarEnviar(ctx, { to: email, subject: assunto, text: texto });
     ctx.db
       .prepare(
         'INSERT INTO collab_invites (id, link_id, email, sent_at, sent) VALUES (?, ?, ?, ?, ?)',
@@ -330,7 +342,7 @@ export async function reviewSubmission(ctx) {
       autor: row.owner_name || 'o autor do livro',
       titulo: row.title,
     });
-    const resultado = await ctx.mailer.send({
+    const resultado = await tentarEnviar(ctx, {
       to: row.author_email,
       subject: assunto,
       text: texto,
