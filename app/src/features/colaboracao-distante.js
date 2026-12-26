@@ -232,12 +232,12 @@ export function colaboracaoDistante(ctx) {
       h(
         'div.columns',
         {},
-        field('Etapa (opcional)', {
+        field('Etapa', {
           name: 'stage',
           as: 'select',
           options: [['', 'Sem etapa fixa'], ...STAGES.map((s) => [s.id, s.name])],
         }),
-        field('Pergunta do convite (opcional)', {
+        field('Pergunta do convite', {
           name: 'question',
           maxlength: 300,
           hint: 'Aparece no topo da página, como um convite a lembrar-se.',

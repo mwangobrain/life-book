@@ -105,10 +105,19 @@ console.log('convite:', await publico.evaluate(() => {
   return ultimo.querySelector('.dica') ? ultimo.querySelector('.dica').textContent : 'sem resposta';
 }));
 
-// Voltar à app: aprovar a memória.
+// Voltar à app: aprovar a memória (passar por outra rota para a página voltar a montar).
+await page.goto(base + '#inicio', { waitUntil: 'domcontentloaded' });
+await new Promise((r) => setTimeout(r, 600));
 await page.goto(base + '#colaboracao', { waitUntil: 'domcontentloaded' });
 await new Promise((r) => setTimeout(r, 2500));
-const chegou = await page.evaluate(() => document.body.textContent.includes('A tarde do poço'));
+const painel = await page.evaluate(() => {
+  const main = document.querySelector('#main') || document.body;
+  return main.textContent.replace(/\s+/g, ' ');
+});
+console.log('painel:', painel);
+const chegou = painel.includes('A tarde do poço');
+const trecho = painel.indexOf('Chegaram por link');
+console.log('leitura de chegadas:', trecho >= 0 ? painel.slice(trecho, trecho + 300) : 'secção ausente');
 console.log('à espera na app?', chegou);
 await page.evaluate(() => {
   const alvo = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Aprovar');
