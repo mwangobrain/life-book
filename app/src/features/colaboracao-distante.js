@@ -154,7 +154,7 @@ export function colaboracaoDistante(ctx) {
       );
       return;
     }
-    painel.replaceChildren(
+    const nos = [
       h('h2', {}, 'Quem está longe também pode contar'),
       honesty(
         'Crias um link, a pessoa abre no browser dela sem instalar nada, escreve ou grava e envia. A memória só entra no livro quando aprovares; até lá fica no servidor, que a pode ler.',
@@ -212,7 +212,9 @@ export function colaboracaoDistante(ctx) {
               submissoes.map((s) => cartaoDaSubmissao(ctx, s, carregar)),
             )
           : empty('Ainda não chegou nada por link.'),
-    );
+    ];
+    // replaceChildren trata null e false como texto: só entram nós de verdade.
+    painel.replaceChildren(...nos.filter(Boolean));
   };
 
   function formularioDeLink() {

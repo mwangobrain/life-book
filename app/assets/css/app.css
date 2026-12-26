@@ -1734,3 +1734,44 @@ pre.mensagem {
   margin: 0;
   font-family: var(--serif);
 }
+
+/* Colaboração à distância (§18): caixa do link e lista dos links. */
+.link-caixa {
+  display: grid;
+  gap: 0.35rem;
+  margin: var(--s2) 0;
+  padding: var(--s2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.linha-copiar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  align-items: center;
+}
+.linha-copiar input {
+  flex: 1 1 18rem;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: 0.875rem var(--sans);
+  color: var(--ink);
+  background: var(--surface);
+}
+.links {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 var(--s2);
+  padding-left: 1.1rem;
+  font: var(--small) var(--sans);
+  color: var(--ink-muted);
+}
+.links li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: baseline;
+}
