@@ -108,6 +108,78 @@ const FILTERS = {
   peaks: (b) => b.is_peak,
 };
 
+/** A imagem de um bem: a fotografia, ou uma cara desenhada com a inicial e a categoria. */
+function imagemDoBem(ctx, b) {
+  if (b.imageId) {
+    return storedImage(ctx, b.imageId, `Fotografia de ${b.label}`, {
+      className: 'bem-cartao__foto',
+      nota: 'A fotografia está guardada noutro dispositivo.',
+    });
+  }
+  const inicial =
+    String(b.label || '')
+      .trim()
+      .charAt(0)
+      .toUpperCase() || '·';
+  return h(
+    'div.bem-cartao__vazio',
+    { 'aria-hidden': 'true' },
+    h('span.bem-cartao__letra', {}, inicial),
+    h('span.bem-cartao__marca', {}, 'sem fotografia'),
+  );
+}
+
+/** Um bem como cartão de catálogo: imagem em cima, história e acções em baixo. */
+function cartaoDoBem(ctx, b, memories) {
+  const ligadas = linkedMemoriesForBem(memories, b).length;
+  return h(
+    'li.bem-cartao',
+    { 'data-categoria': b.category },
+    h('div.bem-cartao__imagem', {}, imagemDoBem(ctx, b)),
+    h(
+      'div.bem-cartao__corpo',
+      {},
+      h('h3', {}, b.label),
+      h(
+        'p.meta',
+        {},
+        h('span.badge', { 'data-estado': b.status }, BEM_STATUS[b.status]),
+        h('span', {}, BEM_CATEGORIES[b.category]),
+        b.acquisition_date && h('span', {}, `desde ${formatDate(b.acquisition_date)}`),
+        b.is_first && h('span', {}, 'o primeiro'),
+        b.is_peak && h('span', {}, 'ponto alto'),
+      ),
+      b.value_est && h('p.bem-cartao__valor', {}, b.value_est),
+      b.description && h('p.bem-cartao__historia', {}, b.description),
+      h(
+        'div.actions',
+        {},
+        ligadas > 0 &&
+          h(
+            'a',
+            { href: hashFor('busca', { q: b.label }) },
+            plural(ligadas, 'memória ligada', 'memórias ligadas'),
+          ),
+        h(
+          'a.btn.small',
+          { href: hashFor('bens', { editar: b.id }), 'aria-label': `Editar ${b.label}` },
+          'Editar',
+        ),
+        button(
+          'Apagar',
+          async () => {
+            const text = 'As memórias em que aparece não são apagadas.';
+            if (await confirmAction(`Apagar “${b.label}”?`, text, 'Apagar')) {
+              await ctx.repo.commit({ remove: [['bens', b.id]], removeBlobs: [b.imageId] });
+            }
+          },
+          { kind: 'small', 'aria-label': `Apagar ${b.label}` },
+        ),
+      ),
+    ),
+  );
+}
+
 export function render(ctx, params) {
   const editing = params.get('editar') && ctx.repo.get('bens', params.get('editar'));
   let filter = 'todos';
@@ -117,59 +189,20 @@ export function render(ctx, params) {
     const shown = all.filter(FILTERS[filter] || ((b) => b.category === filter));
     if (!all.length) return empty('Ainda não há bens. Que objeto salvavas de um incêndio?');
     if (!shown.length) return h('p', {}, 'Nada nesta lista.');
-    return h(
-      'ul.records',
-      {},
-      shown.map((b) => {
-        const linked = linkedMemoriesForBem(memories, b).length;
-        return h(
-          'li.with-thumb',
-          {},
-          storedImage(ctx, b.imageId, `Fotografia de ${b.label}`),
-          h(
-            'div',
-            {},
-            h('h3', {}, b.label),
-            h(
-              'p.meta',
-              {},
-              h('span', {}, BEM_CATEGORIES[b.category]),
-              h('span', {}, BEM_STATUS[b.status]),
-              b.acquisition_date && h('span', {}, `desde ${formatDate(b.acquisition_date)}`),
-              b.value_est && h('span', {}, b.value_est),
-              b.is_first && h('span', {}, 'o primeiro'),
-              b.is_peak && h('span', {}, 'ponto alto'),
-            ),
-            b.description && h('p.prewrap', {}, b.description),
-            h(
-              'div.actions',
-              {},
-              linked > 0 &&
-                h(
-                  'a',
-                  { href: hashFor('busca', { q: b.label }) },
-                  plural(linked, 'memória ligada', 'memórias ligadas'),
-                ),
-              h(
-                'a.btn.small',
-                { href: hashFor('bens', { editar: b.id }), 'aria-label': `Editar ${b.label}` },
-                'Editar',
-              ),
-              button(
-                'Apagar',
-                async () => {
-                  const text = 'As memórias em que aparece não são apagadas.';
-                  if (await confirmAction(`Apagar “${b.label}”?`, text, 'Apagar')) {
-                    await ctx.repo.commit({ remove: [['bens', b.id]], removeBlobs: [b.imageId] });
-                  }
-                },
-                { kind: 'small', 'aria-label': `Apagar ${b.label}` },
-              ),
-            ),
-          ),
-        );
-      }),
-    );
+    const comFoto = shown.filter((b) => b.imageId).length;
+    return [
+      h(
+        'p.meta',
+        { role: 'status' },
+        h('span', {}, plural(shown.length, 'bem mostrado', 'bens mostrados')),
+        h('span', {}, `${comFoto} com fotografia`),
+      ),
+      h(
+        'ul.grelha-bens',
+        {},
+        shown.map((b) => cartaoDoBem(ctx, b, memories)),
+      ),
+    ];
   });
   return h(
     'div',

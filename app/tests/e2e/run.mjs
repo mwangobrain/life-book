@@ -245,7 +245,7 @@ await step('bens com fotografia', async () => {
   await click(page, 'Foi o primeiro');
   await (await page.$('#main [name=photo]')).uploadFile('assets/icons/icon-512.png');
   await click(page, 'Adicionar bem');
-  await page.waitForSelector('.records .photo img');
+  await page.waitForSelector('.bem-cartao .photo img');
   await sees(page, '1 memória ligada');
 });
 

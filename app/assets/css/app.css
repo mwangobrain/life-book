@@ -931,6 +931,128 @@ input[type='range'] {
 .prewrap {
   white-space: pre-wrap;
 }
+
+/* Bens materiais: cartões de catálogo, cada um com a imagem do bem em cima. */
+.grelha-bens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--s3);
+  margin: var(--s3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bem-cartao {
+  --bem-alto: #3a3f44;
+  --bem-baixo: #212528;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.bem-cartao[data-categoria='tecnologia'] {
+  --bem-alto: #2c5375;
+  --bem-baixo: #152f45;
+}
+
+.bem-cartao[data-categoria='automóvel'] {
+  --bem-alto: #9c4429;
+  --bem-baixo: #63280f;
+}
+
+.bem-cartao[data-categoria='casa'] {
+  --bem-alto: #31624c;
+  --bem-baixo: #14332a;
+}
+
+.bem-cartao[data-categoria='viagem'] {
+  --bem-alto: #8a6f2c;
+  --bem-baixo: #54400f;
+}
+
+.bem-cartao__imagem {
+  aspect-ratio: 16 / 10;
+  background: linear-gradient(150deg, var(--bem-alto), var(--bem-baixo));
+}
+
+.bem-cartao__foto {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bem-cartao__foto img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.bem-cartao__foto .hint {
+  padding: var(--s2);
+  margin: 0;
+  color: rgba(253, 248, 238, 0.8);
+  font-size: 0.72rem;
+}
+
+.bem-cartao__vazio {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  position: relative;
+  color: var(--paper);
+}
+
+.bem-cartao__letra {
+  font: 700 3rem / 1 var(--serif);
+  opacity: 0.55;
+}
+
+.bem-cartao__marca {
+  position: absolute;
+  bottom: 0.45rem;
+  right: 0.6rem;
+  font: 600 0.55rem / 1.2 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.bem-cartao__corpo {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+  padding: var(--s2) var(--s3) var(--s3);
+}
+
+.bem-cartao__corpo h3 {
+  margin: 0;
+  font: 400 1.15rem / 1.25 var(--serif);
+}
+
+.bem-cartao__valor {
+  margin: 0;
+  font-size: var(--small);
+  color: var(--ink-muted);
+}
+
+.bem-cartao__historia {
+  margin: 0;
+  color: var(--ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bem-cartao__corpo .actions {
+  margin-top: var(--s1);
+}
 .photo img {
   display: block;
   max-height: 30rem;
