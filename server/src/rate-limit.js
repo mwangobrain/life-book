@@ -66,6 +66,8 @@ export const RATE_RULES = {
   sealPublic: { limit: 60, windowMs: 60 * 60 * 1000, scope: 'ip' },
   sealCreate: { limit: 20, windowMs: 60 * 60 * 1000, scope: 'user' },
   sealResend: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'user' },
+  // Perguntas de seguimento (§21): cada pedido é uma chamada curta ao Gemini — 40 por hora.
+  followUp: { limit: 40, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Cada mensagem à conversa é uma chamada ao Gemini: 40 por hora por utilizador.
   conversa: { limit: 40, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Cada transcrição gasta uma chamada ao Gemini com áudio: 30 por hora por utilizador.

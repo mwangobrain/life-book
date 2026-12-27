@@ -300,6 +300,19 @@ export function applySchema(db, { defaultPackages = true } = {}) {
       PRIMARY KEY (user_id, funcionalidade, periodo)
     );
 
+    -- Pergunta da semana (§23): quem quer recebe uma pergunta por email, uma vez por semana.
+    CREATE TABLE IF NOT EXISTS digests (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      enviados INTEGER NOT NULL DEFAULT 0,
+      last_sent_at TEXT NOT NULL DEFAULT '',
+      next_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_digests_vencidos ON digests(enabled, next_at);
+
     CREATE TABLE IF NOT EXISTS admin_audit (
       id TEXT PRIMARY KEY,
       admin_user_id TEXT,

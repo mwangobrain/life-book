@@ -99,6 +99,13 @@ export const errors = {
           ),
       { funcionalidade, limite, plano },
     ),
+  followUpUnavailable: (missing) =>
+    new ApiError(
+      503,
+      'follow_up_unavailable',
+      'As perguntas de seguimento não estão configuradas no servidor.',
+      { missing, message: 'Faltam as perguntas automáticas: falta a chave do Gemini (GEMINI_API_KEY).' },
+    ),
   illustrateUnavailable: (missing) =>
     new ApiError(
       503,

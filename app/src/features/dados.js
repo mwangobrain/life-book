@@ -369,6 +369,118 @@ function syncSection(ctx) {
   );
 }
 
+/**
+ * A pergunta da semana (§23): um email por semana com uma pergunta, para não perder o fio.
+ * Só aparece com a conta ligada — é o servidor que envia.
+ */
+function digestSection(ctx) {
+  const area = h('div', { 'aria-live': 'polite' });
+  let estado = null; // { enabled, email, nextAt, lastSentAt, enviados } | 'erro' | 'sem-conta'
+  let carregando = true;
+
+  const desenhar = () => {
+    if (carregando) {
+      area.replaceChildren(h('p.meta', {}, 'A ver…'));
+      return;
+    }
+    if (estado === 'sem-conta') {
+      area.replaceChildren(
+        h('p.hint', {}, 'Liga a conta em Sincronização para receberes a pergunta por email.'),
+      );
+      return;
+    }
+    if (estado === 'erro') {
+      area.replaceChildren(
+        h('p.warning', {}, 'Não consegui falar com o servidor agora. Tenta mais tarde.'),
+        h(
+          'div.actions',
+          {},
+          button('Tentar de novo', () => {
+            carregando = true;
+            desenhar();
+            carregar();
+          }),
+        ),
+      );
+      return;
+    }
+    const partes = [];
+    if (estado.enabled) {
+      partes.push(
+        h(
+          'p',
+          {},
+          `Segue para ${estado.email}. A próxima chega a ${formatDateTime(estado.nextAt)}.`,
+        ),
+      );
+      if (estado.lastSentAt) {
+        partes.push(
+          h(
+            'p.meta',
+            {},
+            `Já enviei ${estado.enviados} ${estado.enviados === 1 ? 'pergunta' : 'perguntas'}; a última a ${formatDateTime(estado.lastSentAt)}.`,
+          ),
+        );
+      }
+    } else {
+      partes.push(h('p.hint', {}, 'Desligada. Só recebes o que pedires.'));
+    }
+    partes.push(
+      form(
+        async (values) => {
+          const guardado = await ctx.sync.api().setDigest({
+            enabled: !estado.enabled,
+            email: values.email || undefined,
+          });
+          estado = guardado;
+          toast(guardado.enabled ? 'Pergunta da semana ligada.' : 'Pergunta da semana desligada.');
+          desenhar();
+        },
+        { submit: estado.enabled ? 'Desligar' : 'Quero receber' },
+        field('Email para a pergunta', {
+          name: 'email',
+          type: 'email',
+          autocomplete: 'email',
+          value: estado.email || '',
+          hint: 'Podes usar outro email, de alguém que te ajude a lembrar.',
+        }),
+      ),
+    );
+    area.replaceChildren(...partes);
+  };
+
+  const carregar = async () => {
+    const api = ctx.sync.config() && ctx.sync.api();
+    if (!api) {
+      estado = 'sem-conta';
+      carregando = false;
+      desenhar();
+      return;
+    }
+    try {
+      estado = await api.getDigest();
+    } catch {
+      estado = 'erro';
+    }
+    carregando = false;
+    desenhar();
+  };
+
+  carregar();
+  ctx.onLeave(ctx.sync.subscribe(() => carregar()));
+  return h(
+    'section.sheet',
+    {},
+    h('h2', {}, 'Uma pergunta por semana'),
+    h(
+      'p',
+      {},
+      'Se quiseres, envio-te uma pergunta por email, à segunda-feira. Respondes por escrito ou falas, e a memória fica no livro.',
+    ),
+    area,
+  );
+}
+
 export async function render(ctx) {
   const [v1Backup, lastBackup, persisted] = await Promise.all([
     ctx.repo.device('backup-v1'),
@@ -403,6 +515,7 @@ export async function render(ctx) {
     conflictSection(ctx),
     backupSection(ctx, v1Backup),
     syncSection(ctx),
+    digestSection(ctx),
     form(
       async (values) => {
         const profile = readProfile(values, ctx.repo.profile());

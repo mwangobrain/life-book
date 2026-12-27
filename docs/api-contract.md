@@ -515,6 +515,7 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /books/:id/outline`, `POST /books/:id/chapters/:n/generate` e `POST /books/:id/chapters/:n/improve` | 5 / 60 min / utilizador (o mesmo limite para as três: cada uma é uma escrita completa do Gemini) |
 | `POST /transcribe` | 30 / 60 min / utilizador (cada transcrição é uma chamada ao Gemini com áudio) |
 | `POST /conversa` | 40 / 60 min / utilizador (cada mensagem é uma chamada ao Gemini) |
+| `POST /follow-ups` | 40 / 60 min / utilizador (cada pedido é uma chamada curta ao Gemini) |
 | `GET /collab/links/:token` | 60 / 60 min / endereço |
 | `POST /collab/links/:token/submissions` | 20 / 60 min / endereço e link |
 | `POST /collab/links/:token/transcribe` | 30 / 60 min / endereço e link |
@@ -544,7 +545,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000). Perguntas de seguimento (§21): `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30000; usa as chaves do §12). Pergunta da semana (§23): `DIGEST_CHECK_MINUTES` (30; usa o SMTP do §15 e `APP_PUBLIC_URL` no link do email).
 
 ---
 
@@ -1506,4 +1507,70 @@ No **Estúdio**, «Ilustrar uma memória»: escolher uma memória do livro (o t�
 
 ---
 
-*Este contrato (versão 2.2) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+## 21. Perguntas de seguimento — `POST /api/v1/follow-ups`
+
+Depois de contar uma memória — ditada ou escrita — a IA devolve duas ou três perguntas sobre o que foi contado. Servem para lembrar mais, não para avaliar ninguém.
+
+`POST /api/v1/follow-ups` (Bearer de utilizador):
+
+```json
+{ "texto": "O meu pai trouxe a bicicleta de Benguela atada ao tejadilho…", "titulo": "A bicicleta azul", "etapa": "Infância", "pergunta": "Conta-me uma tarde." }
+```
+
+- `texto`: 40 a 6000 caracteres. É o que a pessoa contou; é a única coisa que o modelo lê.
+- `titulo`, `etapa`, `pergunta`: opcionais, contexto curto (o título da memória, a etapa da vida, a pergunta que estava a responder).
+- Resposta `200`: `{ "perguntas": ["…", "…", "…"] }` — uma a três, cada uma até 180 caracteres, sem repetições.
+
+**Nada é guardado no servidor**: nem o texto, nem as perguntas. O modelo é instruído a não inventar factos, a não repetir o que já foi dito e a não fazer interpretação nem diagnóstico — só perguntas.
+
+Modelo: `GEMINI_MODEL`, tempo limite `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30 s). Sem `GEMINI_API_KEY` responde `503 follow_up_unavailable`. Consome a quota mensal `seguimentos` do pacote (40 / 150 / 500 em Essencial / Família / Arquivo; licenças antigas, sem a chave, ficam sem limite).
+
+### 21.1 Erros
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `validation_error` | 422 | texto com menos de 40 ou mais de 6000 caracteres |
+| `plan_limit` | 402 | quota `seguimentos` do mês esgotada |
+| `follow_up_unavailable` | 503 | servidor sem chave do Gemini |
+| `provider_timeout` | 504 | o modelo não respondeu dentro do tempo |
+| `provider_error` | 502 | o fornecedor recusou ou devolveu uma lista vazia |
+| `rate_limited` | 429 | mais de 40 pedidos por hora e por utilizador (`followUp`) |
+
+### 21.2 Cliente
+
+No formulário de memória, por baixo de «O que aconteceu», há um botão **Ajuda-me a lembrar mais** e, a seguir a cada transcrição, o pedido é feito sozinho. As perguntas aparecem numa lista que se pode ignorar: **não entram na memória nem são gravadas**. «Outras perguntas» volta a pedir. Sem conta ligada, sem ligação ou sem a chave no servidor, aparece uma frase a dizer o que falta e a escrita à mão continua a funcionar.
+
+---
+
+## 22. Exportação do livro — PDF e ePub (no dispositivo)
+
+O livro aprovado ou em edição pode ser descarregado em **PDF** e em **ePub**. A exportação é feita no dispositivo, com o mesmo texto e as mesmas fotografias que a impressão usa: **nada é enviado para o servidor** (o livro de um autor privado continua a existir só onde ele o abriu).
+
+- **PDF**: A4, capa com título, categoria, autor e data; índice; um capítulo por secção, com as fotografias e as legendas; número de página a partir da segunda. Tipos de letra base (`Times-Roman`/`Times-Bold`, WinAnsi), sem fontes embutidas — abre em qualquer leitor e imprime-se sem surpresas.
+- **ePub**: um XHTML por capítulo, folha de estilo simples, índice de navegação, imagens em JPEG no próprio ficheiro.
+- Fotografias: só entram as que estão em JPEG (as do acervo e as ilustrações guardadas em JPG). O que estiver noutro formato fica de fora e o autor é avisado de quantas ficaram.
+- Num livro **privado**, a exportação pede a palavra-passe e decifra os capítulos no dispositivo, como a impressão.
+- Não há rota no servidor: a app escreve os ficheiros e usa a mesma guarda de ficheiros do resto («Descarregar PDF», «Descarregar ePub»). A opção **Imprimir** (`window.print()`) mantém-se.
+
+---
+
+## 23. A pergunta da semana — `GET`/`PUT /api/v1/digest`
+
+Uma pergunta por email, à segunda-feira, a quem pedir. É opcional e desliga-se a qualquer momento.
+
+`GET /api/v1/digest` (Bearer de utilizador) → `{ "digest": { "enabled": false, "email": "ana@exemplo.ao", "lastSentAt": "", "nextAt": "2026-12-28T09:00:00.000Z", "enviados": 0 } }`
+
+`PUT /api/v1/digest` com `{ "enabled": true, "email": "outro@exemplo.ao" }`:
+
+- `enabled`: booleano, obrigatório. Ao ligar, a próxima pergunta fica agendada para a **segunda-feira seguinte às 9h UTC** (10h em Luanda). Ao desligar, só se desliga.
+- `email`: opcional; sem ele fica o que já estava escolhido ou o email da conta. Tem de parecer um email.
+
+As perguntas rodam por uma lista fixa de 28, sem repetir antes de dar a volta. O envio é feito pelo servidor (`server/src/digest/`), que verifica a cada `DIGEST_CHECK_MINUTES` (30 por omissão) quem já devia ter recebido — no plano gratuito o servidor adormece, por isso o email sai no primeiro acordar depois da hora. Sem SMTP configurado nada sai: a linha fica por enviar e volta a tentar no dia seguinte, sem contar como enviada. O email não tem imagens, nem rastreadores, e diz sempre como desligar.
+
+### 23.1 Cliente
+
+Em **Os meus dados → Uma pergunta por semana**: o estado (ligada/desligada), o email escolhido e a data da próxima; um botão **Quero receber** / **Desligar**. Sem conta ligada ao servidor, a secção explica que é preciso ligá-la.
+
+---
+
+*Este contrato (versão 2.3) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

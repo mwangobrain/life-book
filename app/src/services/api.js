@@ -234,6 +234,13 @@ export function createApi({
       }),
     sealRevoke: (id) => authed(`/seals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+    // A pergunta da semana (§23): ligar, desligar e ver quando é a próxima.
+    getDigest: async () => (await authed('/digest')).digest,
+    setDigest: async (body) => (await authed('/digest', { method: 'PUT', body })).digest,
+
+    // Perguntas de seguimento (§21): lê o que foi contado e devolve perguntas curtas.
+    followUps: (body) => authed('/follow-ups', { method: 'POST', body, timeoutMs: 40000 }),
+
     // Ilustração (§20): o texto da memória é o prompt; a imagem volta em base64.
     illustrate: (body) => authed('/illustrate', { method: 'POST', body, timeoutMs: 120000 }),
 

@@ -76,6 +76,9 @@ export function loadConfig(env = process.env) {
     // Conversa segura (§17): o acompanhante responde com o Gemini.
     conversaGeminiTimeoutMs: intOr(env.CONVERSA_GEMINI_TIMEOUT_MS, 45000),
 
+    // Perguntas de seguimento (§21): uma chamada curta ao Gemini por pedido.
+    seguimentoGeminiTimeoutMs: intOr(env.SEGUIMENTO_GEMINI_TIMEOUT_MS, 30000),
+
     // Colaboração à distância (§18): link público e memórias enviadas.
     collabLinkDays: intOr(env.COLLAB_LINK_DAYS, 60),
     collabMaxFileBytes: intOr(env.COLLAB_MAX_FILE_BYTES, 5 * 1024 * 1024),
@@ -86,6 +89,9 @@ export function loadConfig(env = process.env) {
 
     // Ethical Will por email (§19): verificação das cartas vencidas de quanto em quanto tempo.
     sealsCheckMinutes: intOr(env.SEALS_CHECK_MINUTES, 10),
+
+    // Pergunta da semana (§23): de quanto em quanto tempo se vê quem já devia ter recebido.
+    digestCheckMinutes: intOr(env.DIGEST_CHECK_MINUTES, 30),
 
     // Camada comercial (§15): pedidos, comprovativos e entrega de credenciais.
     comprovativosDir: path.resolve(

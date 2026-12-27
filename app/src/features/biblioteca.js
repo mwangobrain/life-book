@@ -14,6 +14,7 @@ import { blobToDataUrl, storedImage } from '../ui/images.js';
 import { sealText, openText } from '../core/crypto.js';
 import { MIN_ENVELOPE_PASSWORD } from '../core/seals.js';
 import { ApiError, NetworkError } from '../services/api.js';
+import { saveFile } from '../services/platform.js';
 import { formatDateTime } from '../core/dates.js';
 import {
   CATEGORIA_ALBUM,
@@ -43,6 +44,7 @@ import {
   megabytes,
   nomeDeFicheiro,
 } from '../core/biblioteca.js';
+import { buildEpub, buildPdf, livroParaExportar, nomeDeExportacao } from '../core/export-book.js';
 
 const isOnline = () => navigator.onLine !== false;
 
@@ -580,6 +582,45 @@ export function render(ctx) {
       texto: aberto && aberto.numero === c.numero ? aberto.texto : c.texto,
       ficcao: c.ficcao,
     }));
+
+  /** O livro em PDF (§22): paginado no dispositivo, com as fotografias que forem JPEG. */
+  async function exportarPdf() {
+    try {
+      const lista = await capitulosLegiveis();
+      if (!lista) return;
+      const conteudo = livroParaExportar({ livro, capitulos: lista, autor: perfil().fullName });
+      if (!conteudo.capitulos.length) {
+        toast('Ainda não há capítulos escritos para exportar.', 'error');
+        return;
+      }
+      const bytes = buildPdf(conteudo);
+      await saveFile(nomeDeExportacao(livro.titulo, 'pdf'), bytes, 'application/pdf');
+      toast(`PDF do livro guardado (${megabytes(bytes.length)}).`);
+      if (conteudo.fotosIgnoradas) {
+        toast(`${conteudo.fotosIgnoradas} fotografia(s) ficaram de fora: o PDF só leva JPEG.`);
+      }
+    } catch (error) {
+      toast(explicar(error), 'error');
+    }
+  }
+
+  /** O livro em ePub (§22): abre em qualquer leitor de livros, com as fotografias. */
+  async function exportarEpub() {
+    try {
+      const lista = await capitulosLegiveis();
+      if (!lista) return;
+      const conteudo = livroParaExportar({ livro, capitulos: lista, autor: perfil().fullName });
+      if (!conteudo.capitulos.length) {
+        toast('Ainda não há capítulos escritos para exportar.', 'error');
+        return;
+      }
+      const bytes = buildEpub(conteudo);
+      await saveFile(nomeDeExportacao(livro.titulo, 'epub'), bytes, 'application/epub+zip');
+      toast(`ePub do livro guardado (${megabytes(bytes.length)}).`);
+    } catch (error) {
+      toast(explicar(error), 'error');
+    }
+  }
 
   async function guardarFicheiro() {
     try {
@@ -1259,7 +1300,9 @@ export function render(ctx) {
           livro.estado !== 'aprovado' &&
             !escritos &&
             button('Refazer índice', refazerIndice, { kind: 'quiet' }),
-          button('Imprimir ou guardar em PDF', () => window.print(), { kind: 'quiet' }),
+          button('Imprimir', () => window.print(), { kind: 'quiet' }),
+          button('Descarregar PDF', exportarPdf, { kind: 'quiet' }),
+          button('Descarregar ePub', exportarEpub, { kind: 'quiet' }),
           button('Guardar em ficheiro', guardarFicheiro, { kind: 'quiet' }),
           button('Apagar livro', () => apagar(livro), { kind: 'danger' }),
         ),

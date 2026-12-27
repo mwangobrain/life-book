@@ -5,6 +5,7 @@ import { field, form, choices, button, readForm, checkbox } from '../ui/forms.js
 import { toast, confirmAction } from '../ui/feedback.js';
 import { photoFrom, storedImage } from '../ui/images.js';
 import { voiceInput } from '../ui/voz.js';
+import { followUpPanel } from '../ui/seguimento.js';
 import { STAGES, EMOTIONS, QUESTIONS, stageById } from '../core/constants.js';
 import { createMemory } from '../core/memories.js';
 import { ageAt, stageForAge, partialDay, MONTHS, parseDay } from '../core/dates.js';
@@ -66,6 +67,8 @@ export function render(ctx, params) {
     hint: 'Escreve como quem conta a alguém. O que se via, ouvia e cheirava ajuda a trazer o resto.',
   });
   const narrativaArea = narrativa.querySelector('textarea');
+  /** Preenchido a seguir: o ditado já pede perguntas de seguimento (§21). */
+  let seguimento = null;
   const voz = voiceInput({
     api: () => (ctx.sync ? ctx.sync.api() : null),
     onText: (texto) => {
@@ -73,9 +76,24 @@ export function render(ctx, params) {
       narrativaArea.value = atual ? `${atual}\n\n${texto}` : texto;
       narrativaArea.dispatchEvent(new Event('input', { bubbles: true }));
       narrativaArea.focus();
+      // Quem acabou de falar é quem mais precisa da pergunta seguinte.
+      if (seguimento) seguimento.pedir();
     },
   });
   if (typeof ctx.onLeave === 'function') ctx.onLeave(() => voz.destroy());
+
+  // Perguntas de seguimento (§21): nascem do que foi contado — ditado ou escrito.
+  // Não entram na memória: são uma ajuda para lembrar mais e podem ser ignoradas.
+  seguimento = followUpPanel({
+    api: () => (ctx.sync ? ctx.sync.api() : null),
+    contexto: () => ({
+      texto: narrativaArea.value,
+      titulo: (document.querySelector('#main [name="title"]') || {}).value || '',
+      etapa: (stageById(stage) || {}).name || '',
+      pergunta: question.textContent || '',
+    }),
+  });
+  if (typeof ctx.onLeave === 'function') ctx.onLeave(() => seguimento.limpar());
 
   // Data em que a memória aconteceu (§ nova): basta o ano, mês e dia são opcionais,
   // e a marca de estimativa diz ao leitor que não é uma data exata.
@@ -217,6 +235,7 @@ export function render(ctx, params) {
     quando,
     narrativa,
     voz.node,
+    seguimento.node,
     h(
       'div.columns',
       {},

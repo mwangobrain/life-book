@@ -6,6 +6,7 @@ import { createApp } from './app.js';
 import { loadOrCreateLicenseKeys } from './license.js';
 import { createMailer } from './mail.js';
 import { ligarEntregas } from './seals/delivery.js';
+import { ligarDigest } from './digest/index.js';
 import { hashPassword, nowIso, randomId } from './crypto.js';
 import { applySchema } from './schema.js';
 
@@ -15,6 +16,7 @@ export async function buildServer(overrides = {}) {
     booksProviders,
     vozProviders,
     conversaProviders,
+    seguimentoProviders,
     ilustrarProviders,
     mailer,
     ...configOverrides
@@ -33,6 +35,7 @@ export async function buildServer(overrides = {}) {
     booksProviders,
     vozProviders,
     conversaProviders,
+    seguimentoProviders,
     ilustrarProviders,
     mailer: mail,
   });
@@ -56,20 +59,24 @@ export async function buildServer(overrides = {}) {
   // Ethical Will por email (§19): as cartas cuja data chegou saem mesmo sem ninguém abrir a app.
   const pararEntregas = config.nodeEnv === 'test' ? () => {} : ligarEntregas({ db, config, mailer: mail });
 
+  // Pergunta da semana (§23): o email sai no primeiro acordar do servidor depois da hora.
+  const pararDigest = config.nodeEnv === 'test' ? () => {} : ligarDigest({ db, config, mailer: mail });
+
   const server = http.createServer((req, res) => {
     app.handle(req, res);
   });
 
-  return { server, config, db, keys, app, pararEntregas };
+  return { server, config, db, keys, app, pararEntregas, pararDigest };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-    const { server, config, pararEntregas } = await buildServer();
+    const { server, config, pararEntregas, pararDigest } = await buildServer();
   server.listen(config.port, config.host, () => {
     console.log(`livro-vivo-server ${config.appVersion} em http://${config.host}:${config.port}`);
   });
   const shutdown = () => {
     pararEntregas();
+    pararDigest();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   };

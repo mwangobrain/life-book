@@ -11,6 +11,36 @@ export function createFakeServer({ url = 'https://api.exemplo.ao/book/' } = {}) 
   const shares = [];
   let counter = 0;
   const server = { down: false, puts: [], beforePut: null, users, shares, access };
+  server.livro = {
+    id: 'bkv_e2e',
+    categoria: 'memorias-netos',
+    categoriaNome: 'Memórias para os netos',
+    titulo: 'Para os netos',
+    publico: 'Netos',
+    paginas: 20,
+    fontes: ['memorias'],
+    etapas: [],
+    estado: 'aprovado',
+    privado: false,
+    ficcao: false,
+    criadoEm: '2026-12-24T22:00:00.000Z',
+    atualizadoEm: '2026-12-24T22:00:00.000Z',
+    aprovadoEm: '2026-12-24T23:00:00.000Z',
+    capitulos: { total: 1, escritos: 1, palavras: 11 },
+  };
+  server.capitulos = [
+    {
+      numero: 1,
+      titulo: 'A casa do quintal',
+      resumo: '',
+      texto: 'Era uma casa de adobe, com um poço ao fundo e a mãe à porta.',
+      palavras: 11,
+      estado: 'revisto',
+      ficcao: false,
+      temTexto: true,
+      atualizadoEm: '2026-12-24T22:00:00.000Z',
+    },
+  ];
 
   const keys = generateKeyPairSync('ed25519');
   const licences = new Map();
@@ -78,6 +108,26 @@ export function createFakeServer({ url = 'https://api.exemplo.ao/book/' } = {}) 
         ? { status: 200, body: { valid: true, license: { plan: 'lifetime', expiresAt: null } } }
         : fail(404, 'license_invalid');
     }
+    // Livros (§14) — o mínimo para a biblioteca abrir um livro e exportá-lo (§22).
+    if (route === 'GET /books/categories') {
+      return {
+        status: 200,
+        body: {
+          categories: [
+            {
+              id: 'memorias-netos',
+              nome: 'Memórias para os netos',
+              descricao: 'A vida contada a crianças.',
+              publico: 'Netos',
+              estrutura: [{ titulo: 'A casa onde cresci', proposito: 'O lugar da infância.' }],
+              fontes: [{ id: 'memorias', nome: 'Memórias' }],
+              privado: false,
+              ficcao: false,
+            },
+          ],
+        },
+      };
+    }
     if (!user) return fail(401, 'unauthorized');
     const snap = user.snapshot;
     if (route === 'POST /auth/logout') return { status: 204 };
@@ -119,6 +169,41 @@ export function createFakeServer({ url = 'https://api.exemplo.ao/book/' } = {}) 
       };
       shares.push(share);
       return { status: 201, body: { share: { ...share, password: 'Xy7k-segredo' } } };
+    }
+    if (route === 'GET /books') return { status: 200, body: { books: [server.livro] } };
+    if (route.startsWith('GET /books/')) {
+      return {
+        status: 200,
+        body: { book: server.livro, chapters: server.capitulos },
+      };
+    }
+    if (route === 'POST /follow-ups') {
+      return {
+        status: 200,
+        body: { perguntas: ['Quem estava contigo?', 'O que se ouvia?', 'O que ficou por dizer?'] },
+      };
+    }
+    if (route === 'GET /digest') {
+      return {
+        status: 200,
+        body: {
+          digest: server.digest || {
+            enabled: false,
+            email: user.email,
+            lastSentAt: '',
+            nextAt: '2026-12-28T09:00:00.000Z',
+            enviados: 0,
+          },
+        },
+      };
+    }
+    if (route === 'PUT /digest') {
+      server.digest = {
+        ...(server.digest || { lastSentAt: '', nextAt: '2026-12-28T09:00:00.000Z', enviados: 0 }),
+        email: body.email || user.email,
+        enabled: Boolean(body.enabled),
+      };
+      return { status: 200, body: { digest: server.digest } };
     }
     if (route === 'GET /book/shares') return { status: 200, body: { shares } };
     if (route.startsWith('DELETE /book/shares/')) {

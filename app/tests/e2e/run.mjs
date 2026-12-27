@@ -551,6 +551,42 @@ await step('Livro Web: publica só o escolhido e termina', async () => {
   await sees(page, 'terminada');
 });
 
+await step('exportar o livro em PDF e ePub', async () => {
+  const antes = new Set(await readdir(downloads));
+  await go(page, 'biblioteca');
+  // A estante abre o livro pela capa (a lista de livros é a do «Todos os livros»).
+  await page.waitForSelector('button.capa', { timeout: 15000 });
+  await page.evaluate(() => document.querySelector('button.capa').click());
+  await sees(page, 'Descarregar PDF');
+  await click(page, 'Descarregar PDF');
+  await click(page, 'Descarregar ePub');
+  await page.waitForFunction(() => document.body.innerText.includes('ePub do livro guardado'), {
+    timeout: 15000,
+  });
+  let novos = [];
+  for (let i = 0; i < 20; i += 1) {
+    novos = (await readdir(downloads)).filter((f) => !antes.has(f));
+    if (novos.some((f) => f.endsWith('.pdf')) && novos.some((f) => f.endsWith('.epub'))) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const pdf = novos.find((f) => f.endsWith('.pdf'));
+  const epub = novos.find((f) => f.endsWith('.epub'));
+  assert.ok(pdf, `sem PDF em ${novos.join(', ')}`);
+  assert.ok(epub, `sem ePub em ${novos.join(', ')}`);
+  const bytesDoPdf = await readFile(join(downloads, pdf));
+  assert.equal(bytesDoPdf.subarray(0, 5).toString(), '%PDF-');
+  const bytesDoEpub = await readFile(join(downloads, epub));
+  assert.equal(bytesDoEpub.subarray(30, 38).toString(), 'mimetype');
+});
+
+await step('pergunta da semana: liga em Os meus dados', async () => {
+  await go(page, 'dados');
+  await sees(page, 'Uma pergunta por semana');
+  await click(page, 'Quero receber', '#main');
+  await sees(page, 'Segue para');
+  assert.equal(api.digest.enabled, true);
+});
+
 await step('migração da v1 num browser antigo, repetível', async () => {
   const ctx = await browser.createBrowserContext();
   const old = await openPage(ctx);

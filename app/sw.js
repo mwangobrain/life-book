@@ -3,7 +3,7 @@
  * Nunca guarda dados do utilizador nem respostas da API.
  * Ficheiro gerado por `npm run build` a partir de scripts/sw.template.js.
  */
-const VERSION = '5d0d1301fa38';
+const VERSION = 'eac171170b1d';
 const PREFIX = 'livro-vivo-shell-';
 const CACHE = PREFIX + VERSION;
 const SHELL = [
@@ -27,6 +27,7 @@ const SHELL = [
   "src/core/conversa.js",
   "src/core/crypto.js",
   "src/core/dates.js",
+  "src/core/export-book.js",
   "src/core/illustration.js",
   "src/core/image.js",
   "src/core/leitura.js",
@@ -75,6 +76,7 @@ const SHELL = [
   "src/ui/feedback.js",
   "src/ui/forms.js",
   "src/ui/images.js",
+  "src/ui/seguimento.js",
   "src/ui/shell.js",
   "src/ui/voz.js"
 ];

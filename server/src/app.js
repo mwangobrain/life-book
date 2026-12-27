@@ -24,6 +24,8 @@ import * as vidaSourceRoutes from './routes/vida-sources.js';
 import * as bookIaRoutes from './routes/books.js';
 import * as vozRoutes from './routes/voz.js';
 import * as conversaRoutes from './routes/conversa.js';
+import * as seguimentoRoutes from './routes/seguimento.js';
+import * as digestRoutes from './routes/digest.js';
 import * as collabRoutes from './routes/collab.js';
 import * as sealRoutes from './routes/seals.js';
 import * as ilustrarRoutes from './routes/ilustrar.js';
@@ -34,6 +36,7 @@ import { createSourcesService } from './vida/sources.js';
 import { createBooksService } from './books/index.js';
 import { createTranscribeService } from './voz/index.js';
 import { createConversaService } from './conversa/index.js';
+import { createSeguimentoService } from './seguimento/index.js';
 import { applySchema, seedDefaultPackages } from './schema.js';
 import { seedSettings } from './settings.js';
 import { createMailer } from './mail.js';
@@ -77,6 +80,7 @@ export function createApp({
   booksProviders,
   vozProviders,
   conversaProviders,
+  seguimentoProviders,
   ilustrarProviders,
   mailer = null,
 }) {
@@ -89,6 +93,7 @@ export function createApp({
   const books = createBooksService({ config, providers: booksProviders });
   const voz = createTranscribeService({ config, providers: vozProviders });
   const conversa = createConversaService({ config, providers: conversaProviders });
+  const seguimento = createSeguimentoService({ config, providers: seguimentoProviders });
   const ilustrar = createIlustrarService({ config, providers: ilustrarProviders });
   // O documento viaja em base64 (§13), por isso esta rota aceita um corpo maior que o normal.
   const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
@@ -231,6 +236,13 @@ export function createApp({
     // Conversa segura (§17): o histórico vai no pedido, o servidor não guarda nada.
     ['POST', '/api/v1/conversa', conversaRoutes.conversar, { auth: 'user', rate: 'conversa' }],
 
+    // A pergunta da semana (§23): uma pergunta por email, a quem pedir.
+    ['GET', '/api/v1/digest', digestRoutes.getDigest, { auth: 'user' }],
+    ['PUT', '/api/v1/digest', digestRoutes.putDigest, { auth: 'user' }],
+
+    // Perguntas de seguimento (§21): o texto vai no pedido e não fica guardado.
+    ['POST', '/api/v1/follow-ups', seguimentoRoutes.sugerir, { auth: 'user', rate: 'followUp' }],
+
     // Colaboração à distância (§18): o autor cria links; quem colabora não tem conta.
     ['POST', '/api/v1/collab/links', collabRoutes.createLink, { auth: 'user' }],
     ['GET', '/api/v1/collab/links', collabRoutes.listLinks, { auth: 'user' }],
@@ -349,6 +361,7 @@ export function createApp({
         books,
         voz,
         conversa,
+        seguimento,
         ilustrar,
         mailer: mail,
       };
@@ -407,6 +420,7 @@ export function createApp({
       books,
       voz,
       conversa,
+      seguimento,
       ilustrar,
       mailer: mail,
     };
