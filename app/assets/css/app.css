@@ -1674,7 +1674,7 @@ dialog > div:not(.actions) {
 .capa__descricao {
   margin: 0;
   font: 0.76rem / 1.38 var(--sans);
-  color: rgba(253, 248, 238, 0.9);
+  color: rgba(253, 248, 238, 0.95);
   display: -webkit-box;
   -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
@@ -1682,9 +1682,17 @@ dialog > div:not(.actions) {
 }
 
 .capa__info .btn {
-  padding: 0.35rem 0.6rem;
+  padding: 0.4rem 0.7rem;
+  border: 0;
   font-size: 0.76rem;
+  font-weight: 600;
   justify-self: start;
+  color: var(--espresso);
+  background: var(--gold);
+}
+
+.capa__info .btn:hover {
+  background: #d4ad5c;
 }
 
 /* Sem cursor (telemóvel): a sinopse não cabe em cima da capa — tocar abre o detalhe. */
