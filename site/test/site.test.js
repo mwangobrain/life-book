@@ -18,7 +18,7 @@ const VALIDOS = {
   telefone: '+244 923 000 111',
   pais: 'Angola',
   cidade: 'Luanda',
-  packageId: 'pkg_5gb',
+  packageId: 'pkg_familia',
   livroNome: 'A minha vida',
 };
 
@@ -31,9 +31,13 @@ test('formulário: dados completos produzem o corpo do pedido normalizado', () =
     telefone: '+244 923 000 111',
     pais: 'Angola',
     cidade: 'Luanda',
-    packageId: 'pkg_5gb',
+    packageId: 'pkg_familia',
+    ciclo: 'anual',
     livroNome: 'A minha vida',
   });
+  // O mensal é uma escolha explícita e vai no pedido.
+  assert.equal(buildRequestPayload({ ...VALIDOS, ciclo: 'mensal' }).payload.ciclo, 'mensal');
+  assert.equal(buildRequestPayload({ ...VALIDOS, ciclo: 'outra' }).payload.ciclo, 'anual');
 });
 
 test('formulário: campos em falta devolvem mensagens por campo, sem enviar', () => {
@@ -82,7 +86,21 @@ test('base64 do comprovativo é fiel aos bytes', () => {
 test('cliente: pedido, estado, recibo e comprovativo', async () => {
   const chamadas = [];
   const respostas = {
-    '/public/packages': { packages: [{ id: 'pkg_5gb', nome: 'Família', gb: 5, precoCentavos: 2500 }] },
+    '/public/packages': {
+      packages: [
+        {
+          id: 'pkg_familia',
+          nome: 'Família',
+          descricao: 'Para quem escreve a sério.',
+          gb: 5,
+          precoAnualCentavos: 75000000,
+          precoMensalCentavos: 6875000,
+          moeda: 'AOA',
+          limites: { dispositivos: 3, armazenamentoGb: 5, pesquisasVida: 10, livrosIa: 1 },
+          inclui: { vidaDigital: true, livrosIa: true, ilustracao: true },
+        },
+      ],
+    },
     '/license-requests': {
       pedido: { id: 'req_1', referencia: 'LV-2026-00001', estado: 'pedido', comprovativoRecebido: false },
       pagamento: { iban: 'AO06' },

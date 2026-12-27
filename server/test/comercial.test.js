@@ -18,7 +18,7 @@ function pedido(over = {}) {
     telefone: '+244923000111',
     pais: 'Angola',
     cidade: 'Luanda',
-    packageId: 'pkg_5gb',
+    packageId: 'pkg_familia',
     livroNome: 'A minha vida',
     ...over,
   };
@@ -61,7 +61,14 @@ test('pacotes públicos: só os ativos, com preço e quota', async () => {
     assert.equal(inicio.status, 200);
     assert.equal(inicio.body.packages.length, 3);
     assert.equal(inicio.body.packages[0].quotaBytes, 1024 ** 3);
-    assert.equal(inicio.body.packages[0].preco, null);
+    // Preços de 2026-12: anual na tabela, mensal = anual/12 + 10%.
+    assert.equal(inicio.body.packages[0].nome, 'Essencial');
+    assert.equal(inicio.body.packages[0].precoAnualCentavos, 30000000);
+    assert.equal(inicio.body.packages[0].precoMensalCentavos, 2750000);
+    assert.equal(inicio.body.packages[2].precoAnualCentavos, 120000000);
+    assert.equal(inicio.body.packages[2].precoMensalCentavos, 11000000);
+    assert.equal(inicio.body.packages[0].limites.pesquisasVida, 0);
+    assert.equal(inicio.body.packages[0].inclui.vidaDigital, false);
 
     const criado = await srv.request('POST', '/admin/packages', {
       token: admin.accessToken,
@@ -243,7 +250,10 @@ test('aprovação: cria conta com quota, código único ligado ao utilizador e e
     });
     assert.equal(verificado.status, 200);
     assert.equal(verificado.body.license.packageGb, 5);
-    assert.equal(verificado.body.license.maxDevices, 1);
+    // Família: três dispositivos e licença anual (um ano a contar da aprovação).
+    assert.equal(verificado.body.license.maxDevices, 3);
+    assert.equal(verificado.body.license.plan, 'annual');
+    assert.ok(verificado.body.license.expiresAt);
 
     // Um segundo pedido dá outra conta e outro código.
     const outro = await criarPedido(srv, { email: 'bruno@exemplo.ao', nome: 'Bruno Costa' });

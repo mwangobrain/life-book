@@ -81,15 +81,15 @@ test('Pacotes: os preços do ambiente são semeados quando a base é nova', asyn
   applySchema(db, { defaultPackages: false });
   seedDefaultPackages(db, {
     packageCurrency: 'AOA',
-    packagePrices: { pkg_1gb: 30000000, pkg_5gb: 120000000, pkg_20gb: 350000000 },
+    packagePrices: { pkg_essencial: 30000000, pkg_familia: 75000000, pkg_arquivo: 120000000 },
   });
   const rows = db.prepare('SELECT id, preco_centavos, moeda FROM packages ORDER BY ordem').all();
   assert.deepEqual(
     rows.map((r) => [r.id, r.preco_centavos, r.moeda]),
     [
-      ['pkg_1gb', 30000000, 'AOA'],
-      ['pkg_5gb', 120000000, 'AOA'],
-      ['pkg_20gb', 350000000, 'AOA'],
+      ['pkg_essencial', 30000000, 'AOA'],
+      ['pkg_familia', 75000000, 'AOA'],
+      ['pkg_arquivo', 120000000, 'AOA'],
     ],
   );
   db.close();
@@ -107,18 +107,20 @@ test('Pacotes: uma base já criada recebe os preços do ambiente sem os sobrepor
   applySchema(db, { defaultPackages: false });
   seedDefaultPackages(db, {});
   // Preço já definido pelo admin num pacote: não pode ser substituído.
-  db.prepare("UPDATE packages SET preco_centavos = 999 WHERE id = 'pkg_5gb'").run();
+  db.prepare(
+    "UPDATE packages SET preco_centavos = 999, preco_anual_centavos = 999 WHERE id = 'pkg_familia'",
+  ).run();
   seedDefaultPackages(db, {
     packageCurrency: 'AOA',
-    packagePrices: { pkg_1gb: 30000000, pkg_5gb: 120000000, pkg_20gb: 350000000 },
+    packagePrices: { pkg_essencial: 30000000, pkg_familia: 75000000, pkg_arquivo: 120000000 },
   });
   const rows = db.prepare('SELECT id, preco_centavos FROM packages ORDER BY ordem').all();
   assert.deepEqual(
     rows.map((r) => [r.id, r.preco_centavos]),
     [
-      ['pkg_1gb', 30000000],
-      ['pkg_5gb', 999],
-      ['pkg_20gb', 350000000],
+      ['pkg_essencial', 30000000],
+      ['pkg_familia', 999],
+      ['pkg_arquivo', 120000000],
     ],
   );
   db.close();

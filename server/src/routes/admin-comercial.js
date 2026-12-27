@@ -175,10 +175,33 @@ function packageFields(body, { partial = false } = {}) {
     if (!isIntInRange(body.gb, 1, 1000)) fields.gb = 'Inteiro 1–1000.';
     else out.gb = body.gb;
   }
-  if (!partial || body.precoCentavos !== undefined) {
-    if (!Number.isInteger(body.precoCentavos) || body.precoCentavos < 0 || body.precoCentavos > 100000000) {
-      fields.precoCentavos = 'Inteiro em cêntimos (0 = por anunciar).';
-    } else out.precoCentavos = body.precoCentavos;
+  // `precoCentavos` continua aceite como sinónimo do preço anual.
+  const anual =
+    body.precoAnualCentavos !== undefined ? body.precoAnualCentavos : body.precoCentavos;
+  if (!partial || anual !== undefined) {
+    if (!Number.isInteger(anual) || anual < 0 || anual > 1000000000) {
+      fields.precoAnualCentavos = 'Inteiro em cêntimos (0 = por anunciar).';
+    } else out.precoAnualCentavos = anual;
+  }
+  if (body.precoMensalCentavos !== undefined) {
+    if (
+      !Number.isInteger(body.precoMensalCentavos) ||
+      body.precoMensalCentavos < 0 ||
+      body.precoMensalCentavos > 1000000000
+    ) {
+      fields.precoMensalCentavos = 'Inteiro em cêntimos.';
+    } else out.precoMensalCentavos = body.precoMensalCentavos;
+  }
+  if (body.descricao !== undefined) out.descricao = String(body.descricao).slice(0, 200);
+  if (body.limites !== undefined) {
+    if (typeof body.limites !== 'object' || body.limites === null) {
+      fields.limites = 'Objeto com os limites por funcionalidade.';
+    } else out.limites = body.limites;
+  }
+  if (body.inclui !== undefined) {
+    if (typeof body.inclui !== 'object' || body.inclui === null) {
+      fields.inclui = 'Objeto com o que o pacote inclui.';
+    } else out.inclui = body.inclui;
   }
   if (body.moeda !== undefined) {
     if (!/^[A-Z]{3}$/.test(String(body.moeda))) fields.moeda = 'Código ISO de 3 letras.';
@@ -201,9 +224,11 @@ export async function postPackage(ctx) {
   if (Object.keys(fields).length) throw errors.validationError('Dados do pacote inválidos.', fields);
   const pkg = createPackage(ctx.db, {
     nome: out.nome,
+    descricao: out.descricao || '',
     gb: out.gb,
-    precoCentavos: out.precoCentavos,
-    moeda: out.moeda || 'EUR',
+    precoAnualCentavos: out.precoAnualCentavos,
+    precoMensalCentavos: out.precoMensalCentavos,
+    moeda: out.moeda || 'AOA',
     ativo: out.ativo === undefined ? true : out.ativo,
     ordem: out.ordem ?? 0,
   });

@@ -18,6 +18,9 @@ function bytesDeBase64(texto) {
  */
 export async function transcribe(ctx) {
   requireUser(ctx);
+  const quotas = ctx.quotas();
+  quotas.exigir('voz');
+  quotas.verificar('vozMinutos');
   const corpo = ctx.body || {};
 
   const mimeType = String(corpo.mimeType || '')
@@ -45,5 +48,12 @@ export async function transcribe(ctx) {
   }
 
   const { texto, cortado } = await ctx.voz.transcrever({ audioBase64: audio, mimeType });
+  // A quota é de minutos: conta-se o que o browser diz ter gravado; sem essa informação,
+  // estima-se pelo tamanho (≈2 KB por segundo nos formatos aceites).
+  const segundos = Number.isFinite(Number(corpo.duracaoSegundos))
+    ? Math.max(1, Number(corpo.duracaoSegundos))
+    : Math.max(1, Math.round(bytesDeBase64(audio) / 2000));
+  const minutos = Math.max(1, Math.ceil(segundos / 60));
+  for (let i = 0; i < minutos; i += 1) quotas.registar('vozMinutos');
   return { status: 200, body: { texto, caracteres: texto.length, cortado } };
 }

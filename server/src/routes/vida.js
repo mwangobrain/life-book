@@ -68,8 +68,12 @@ function validate(body) {
 /** POST /api/v1/vida/search */
 export async function createSearch(ctx) {
   const user = requireUser(ctx);
+  const quotas = ctx.quotas();
+  quotas.exigir('vidaDigital');
+  quotas.verificar('pesquisasVida');
   const { fullName, context } = validate(ctx.body);
   const result = await ctx.vida.run({ fullName, context });
+  quotas.registar('pesquisasVida');
 
   const id = randomId('vs');
   const criadaEm = nowIso();

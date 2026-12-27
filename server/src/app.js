@@ -38,6 +38,7 @@ import { applySchema, seedDefaultPackages } from './schema.js';
 import { seedSettings } from './settings.js';
 import { createMailer } from './mail.js';
 import { createIlustrarService } from './ilustrar/index.js';
+import { quotasDe } from './comercial/quotas.js';
 
 function compilePath(pattern) {
   const keys = [];
@@ -351,6 +352,7 @@ export function createApp({
         ilustrar,
         mailer: mail,
       };
+      ctx.quotas = () => quotasDe(ctx);
       ctx.applyRate = makeRateApplier(ctx);
       if (!config.rateLimitDisabled) {
         const r = limiter.check(`publicRead:${ctx.ip}`, RATE_RULES.publicRead.limit, RATE_RULES.publicRead.windowMs);
@@ -408,6 +410,7 @@ export function createApp({
       ilustrar,
       mailer: mail,
     };
+    ctx.quotas = () => quotasDe(ctx);
     ctx.applyRate = makeRateApplier(ctx);
 
     if (route.opts.auth === 'user' || route.opts.auth === 'admin') {

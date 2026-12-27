@@ -50,8 +50,24 @@ function fakeApi(over = {}) {
     adminPay: vi.fn(async () => pedido({ estado: 'pago' })),
     adminReject: vi.fn(async (id, nota) => pedido({ estado: 'recusado', notaRecusa: nota })),
     adminPackages: vi.fn(async () => [
-      { id: 'pkg_1gb', nome: 'Essencial', gb: 1, precoCentavos: 0, moeda: 'EUR', ativo: true },
-      { id: 'pkg_5gb', nome: 'Família', gb: 5, precoCentavos: 2500, moeda: 'EUR', ativo: true },
+      {
+        id: 'pkg_essencial',
+        nome: 'Essencial',
+        gb: 1,
+        precoAnualCentavos: 0,
+        precoMensalCentavos: 0,
+        moeda: 'AOA',
+        ativo: true,
+      },
+      {
+        id: 'pkg_familia',
+        nome: 'Família',
+        gb: 5,
+        precoAnualCentavos: 2500,
+        precoMensalCentavos: 229,
+        moeda: 'EUR',
+        ativo: true,
+      },
     ]),
     adminCreatePackage: vi.fn(async (body) => ({ id: 'pkg_novo', ...body })),
     adminUpdatePackage: vi.fn(async (id, body) => ({ id, ...body })),
@@ -267,8 +283,8 @@ describe('administração — pacotes e contas', () => {
     expect(ctx.api.adminCreatePackage).toHaveBeenCalledWith({
       nome: 'Família grande',
       gb: 20,
-      precoCentavos: 9990,
-      moeda: 'EUR',
+      precoAnualCentavos: 9990,
+      moeda: 'AOA',
       ativo: true,
     });
     page.remove();

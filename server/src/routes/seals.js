@@ -42,6 +42,9 @@ const minhaCarta = (ctx, id) => {
 /** Cria a carta e manda já o primeiro email com a palavra-passe. */
 export async function criar(ctx) {
   const user = requireUser(ctx);
+  const quotas = ctx.quotas();
+  quotas.exigir('ethicalWillEmail');
+  quotas.verificar('cartasEmail');
   const corpo = ctx.body || {};
   const recipient = limpo(corpo.recipient, 120);
   const recipientEmail = limpo(normalizeEmail(corpo.recipientEmail), 200);
@@ -97,6 +100,7 @@ export async function criar(ctx) {
       .run(nowIso(), row.id);
   }
 
+  quotas.registar('cartasEmail');
   const guardada = ctx.db.prepare('SELECT * FROM seals WHERE id = ?').get(row.id);
   return {
     status: 201,

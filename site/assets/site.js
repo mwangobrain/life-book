@@ -52,6 +52,8 @@ export function buildRequestPayload(values = {}) {
   const cidade = String(values.cidade || '').trim();
   const packageId = String(values.packageId || '').trim();
   const livroNome = String(values.livroNome || '').trim();
+  // Ciclo do pagamento: anual na tabela, mensal com 10% em cima do duodécimo.
+  const ciclo = values.ciclo === 'mensal' ? 'mensal' : 'anual';
 
   if (nome.length < 2) fields.nome = 'Escreve o teu nome completo.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) fields.email = 'Confirma o email.';
@@ -62,7 +64,7 @@ export function buildRequestPayload(values = {}) {
   if (!livroNome) fields.livroNome = 'Indica o nome do livro.';
 
   if (Object.keys(fields).length) return { fields };
-  return { payload: { nome, email, telefone, pais, cidade, packageId, livroNome } };
+  return { payload: { nome, email, telefone, pais, cidade, packageId, ciclo, livroNome } };
 }
 
 /** Confirma tipo e tamanho do comprovativo antes de o enviar. */
@@ -185,6 +187,51 @@ function limparPedido(storage) {
   }
 }
 
+/** Uma linha de "8 GB" / "pesquisas por mês", com o que o pacote não tem a cinzento. */
+function linhaLimite(texto, incluido = true) {
+  const linha = document.createElement('li');
+  linha.className = incluido ? 'pacote__linha' : 'pacote__linha pacote__linha--fora';
+  linha.textContent = texto;
+  return linha;
+}
+
+/** O que cada pacote deixa fazer, em palavras — os GB deixam de ser o argumento. */
+function listaLimites(pacote) {
+  const limites = pacote.limites || {};
+  const inclui = pacote.inclui || {};
+  const lista = document.createElement('ul');
+  lista.className = 'pacote__lista';
+  const item = (chave, texto, incluido = true) => {
+    if (limites[chave] === undefined && incluido) return;
+    lista.append(linhaLimite(texto, incluido && limites[chave] !== 0));
+  };
+  lista.append(linhaLimite(`${limites.armazenamentoGb || pacote.gb} GB de sincronização`));
+  lista.append(linhaLimite(`${limites.dispositivos || 1} dispositivo(s)`));
+  item(
+    'pesquisasVida',
+    limites.pesquisasVida ? `${limites.pesquisasVida} pesquisas da Vida Digital por mês` : 'Sem Vida Digital',
+    Boolean(inclui.vidaDigital),
+  );
+  item(
+    'livrosIa',
+    limites.livrosIa ? `${limites.livrosIa} livro(s) com IA por mês` : 'Sem livros com IA',
+    Boolean(inclui.livrosIa),
+  );
+  item(
+    'ilustracoes',
+    limites.ilustracoes ? `${limites.ilustracoes} ilustrações por mês` : 'Sem ilustrações',
+    Boolean(inclui.ilustracao),
+  );
+  if (limites.vozMinutos) lista.append(linhaLimite(`${limites.vozMinutos} minutos de voz por mês`));
+  if (limites.conversaMensagens)
+    lista.append(linhaLimite(`${limites.conversaMensagens} mensagens de acompanhamento`));
+  if (limites.linksColaboracao)
+    lista.append(linhaLimite(`${limites.linksColaboracao} links de colaboração ativos`));
+  if (limites.cartasEmail)
+    lista.append(linhaLimite(`${limites.cartasEmail} carta(s) entregue(s) por email`));
+  return lista;
+}
+
 function renderPacotes(container, pacotes, onEscolher) {
   container.replaceChildren();
   if (!pacotes.length) {
@@ -200,24 +247,32 @@ function renderPacotes(container, pacotes, onEscolher) {
     artigo.className = `pacote${pacote.id === destaque ? ' pacote--destaque' : ''}`;
     const titulo = document.createElement('h3');
     titulo.textContent = pacote.nome;
-    const gb = document.createElement('p');
-    gb.className = 'pacote__gb';
-    gb.textContent = String(pacote.gb);
-    const unidade = document.createElement('span');
-    unidade.textContent = ' GB';
-    gb.append(unidade);
+
+    const descricao = document.createElement('p');
+    descricao.className = 'pacote__descricao';
+    descricao.textContent = pacote.descricao || '';
+
     const preco = document.createElement('p');
     preco.className = 'pacote__preco';
-    preco.textContent = formatPrice(pacote.precoCentavos, pacote.moeda);
-    const nota = document.createElement('p');
-    nota.className = 'pacote__nota';
-    nota.textContent = 'Sincronização cifrada entre os teus dispositivos.';
+    preco.textContent = formatPrice(pacote.precoAnualCentavos || pacote.precoCentavos, pacote.moeda);
+    const porAno = document.createElement('span');
+    porAno.textContent = ' / ano';
+    preco.append(porAno);
+
+    const mensal = document.createElement('p');
+    mensal.className = 'pacote__mensal';
+    const valorMensal = pacote.precoMensalCentavos
+      ? formatPrice(pacote.precoMensalCentavos, pacote.moeda)
+      : '';
+    mensal.textContent = valorMensal ? `ou ${valorMensal} por mês (+10%)` : '';
+
     const botao = document.createElement('a');
     botao.className = 'botao botao--vazio';
     botao.href = '#pedido';
     botao.textContent = 'Escolher este pacote';
     botao.addEventListener('click', () => onEscolher(pacote.id));
-    artigo.append(titulo, gb, preco, nota, botao);
+
+    artigo.append(titulo, descricao, preco, mensal, listaLimites(pacote), botao);
     container.append(artigo);
   });
 }
@@ -228,7 +283,8 @@ function preencherSelect(select, pacotes) {
   pacotes.forEach((pacote) => {
     const opcao = document.createElement('option');
     opcao.value = pacote.id;
-    opcao.textContent = `${pacote.nome} — ${pacote.gb} GB · ${formatPrice(pacote.precoCentavos, pacote.moeda)}`;
+    const anual = formatPrice(pacote.precoAnualCentavos || pacote.precoCentavos, pacote.moeda);
+    opcao.textContent = `${pacote.nome} — ${anual} / ano`;
     select.append(opcao);
   });
   if (atual) select.value = atual;

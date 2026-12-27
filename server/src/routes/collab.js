@@ -76,6 +76,27 @@ function publicLinkInfo(row) {
 
 export async function createLink(ctx) {
   const user = requireUser(ctx);
+  // Links ativos contam para o pacote: um link aberto é uma pessoa que pode enviar.
+  const quotas = ctx.quotas();
+  quotas.exigir('colaboracaoRemota');
+  const plano = quotas.plano();
+  const limite = plano && plano.limites ? plano.limites.linksColaboracao : null;
+  if (limite !== null && limite !== undefined) {
+    const ativos = ctx.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM collab_links
+          WHERE user_id = ? AND revoked_at IS NULL AND expires_at >= ?`,
+      )
+      .get(user.id, nowIso()).n;
+    if (ativos >= limite) {
+      throw errors.planLimit({
+        funcionalidade: 'linksColaboracao',
+        descricao: 'links de colaboração ativos',
+        limite,
+        plano: plano.nome,
+      });
+    }
+  }
   const corpo = ctx.body || {};
   const perfil = ctx.db
     .prepare('SELECT display_name FROM users WHERE id = ?')

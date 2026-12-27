@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 2.1 (rev. 2026-12-27: §20 ilustração de uma memória — o texto da memória é o prompt) · **API version:** `v1` · **Data:** 2026-12-27
+> **Versão do contrato:** 2.2 (rev. 2026-12-27: §15.9 pacotes por funcionalidades, licença anual e limites mensais) · **API version:** `v1` · **Data:** 2026-12-27
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), site público (`site/`), Livro Web público (browser), painel de administração (`app/` → `#admin`).
@@ -1119,6 +1119,59 @@ Tabelas criadas no arranque (`applySchema`): `packages`, `license_requests`, `re
 
 O site público (`site/`) é estático: lê os pacotes de §15.1 e usa §15.2–§15.4. A origem do site tem de constar de `CORS_ORIGINS` (§9).
 
+### 15.9 Pacotes por funcionalidades, licença anual e limites (2.2)
+
+O espaço deixou de ser o argumento: os três pacotes distinguem-se pelo que deixam fazer.
+
+| Pacote | Preço anual | Preço mensal (+10%) |
+|---|---|---|
+| Essencial | 300.000 Kz | 27.500 Kz |
+| Família | 750.000 Kz | 68.750 Kz |
+| Arquivo | 1.200.000 Kz | 110.000 Kz |
+
+O mensal é sempre `anual / 12 × 1,1`. A licença é **anual** (ou mensal): `plan: "annual"` com
+`expiresAt` a um ano (ou 30 dias) da aprovação. Já não se emitem licenças vitalícias.
+
+`GET /api/v1/public/packages` passa a devolver, por pacote:
+
+```json
+{ "id": "pkg_familia", "nome": "Família", "descricao": "…", "gb": 5,
+  "precoCentavos": 75000000, "precoAnualCentavos": 75000000, "precoMensalCentavos": 6875000,
+  "moeda": "AOA", "preco": 750000, "precoMensal": 68750, "quotaBytes": 5368709120,
+  "inclui": { "vidaDigital": true, "livrosIa": true, "ilustracao": true,
+              "colaboracaoRemota": true, "ethicalWillEmail": true, "voz": true, "conversa": true },
+  "limites": { "dispositivos": 3, "armazenamentoGb": 5, "pesquisasVida": 10, "livrosIa": 1,
+               "ilustracoes": 10, "vozMinutos": 60, "conversaMensagens": 200,
+               "linksColaboracao": 10, "cartasEmail": 5 } }
+```
+
+`precoCentavos` continua a ser o valor anual, para quem já lia o campo.
+
+**Pedido de licença:** `POST /api/v1/license-requests` aceita `ciclo: "anual" | "mensal"`
+(omissão `anual`); o valor a pagar fica guardado no pedido (`valor_centavos`) e é o do ciclo
+escolhido. A resposta do pedido (`GET /license-requests/:id`) inclui
+`pacote: { nome, gb, ciclo, valorCentavos }`.
+
+**Limites.** Contados por utilizador, funcionalidade e mês (`usage_counters`), sempre antes do
+gasto e registados só quando a coisa aconteceu:
+
+| Funcionalidade | Rota | Conta |
+|---|---|---|
+| `pesquisasVida` | `POST /vida/search` | uma pesquisa |
+| `livrosIa` | `POST /books` | um livro |
+| `ilustracoes` | `POST /illustrate` | uma imagem |
+| `vozMinutos` | `POST /transcribe` | minutos (`duracaoSegundos` do cliente, ou ≈2 KB/s) |
+| `conversaMensagens` | `POST /conversa` | uma mensagem |
+| `cartasEmail` | `POST /seals` | uma carta entregue por email |
+| `linksColaboracao` | `POST /collab/links` | links ativos (não é mensal) |
+
+Sem licença ou com papel `admin`, nada é limitado. Esgotado o limite, a resposta é
+**`402 plan_limit`** com `details: { funcionalidade, limite, plano }`; uma funcionalidade fora do
+pacote devolve o mesmo `402` com `limite: 0`.
+
+O site mostra os três pacotes com o que cada um inclui e o ciclo de pagamento; o painel de
+administração edita preço anual, preço mensal, GB, limites e o que o pacote inclui.
+
 ---
 
 ## 16. Voz para texto — `POST /api/v1/transcribe`
@@ -1453,4 +1506,4 @@ No **Estúdio**, «Ilustrar uma memória»: escolher uma memória do livro (o t�
 
 ---
 
-*Este contrato (versão 2.1) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+*Este contrato (versão 2.2) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

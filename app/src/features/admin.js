@@ -452,7 +452,7 @@ async function pacotesView(api) {
       pacotes.length
         ? tabela(
             'Pacotes',
-            ['Nome', 'GB', 'Preço', 'Ativo', ''],
+            ['Nome', 'GB', 'Anual', 'Mensal', 'Ativo', ''],
             pacotes.map((pacote) =>
               h(
                 'tr',
@@ -462,9 +462,16 @@ async function pacotesView(api) {
                 h(
                   'td',
                   {},
-                  pacote.precoCentavos
-                    ? `${centavosParaPreco(pacote.precoCentavos)} ${pacote.moeda}`
+                  pacote.precoAnualCentavos
+                    ? `${centavosParaPreco(pacote.precoAnualCentavos)} ${pacote.moeda}`
                     : 'A combinar',
+                ),
+                h(
+                  'td',
+                  {},
+                  pacote.precoMensalCentavos
+                    ? `${centavosParaPreco(pacote.precoMensalCentavos)} ${pacote.moeda}`
+                    : '—',
                 ),
                 h('td', {}, pacote.ativo ? 'Sim' : 'Não'),
                 h(
@@ -489,12 +496,22 @@ async function pacotesView(api) {
                             value: String(pacote.gb),
                           });
                           const preco = h('input', {
-                            value: centavosParaPreco(pacote.precoCentavos),
+                            value: centavosParaPreco(pacote.precoAnualCentavos),
+                          });
+                          const mensal = h('input', {
+                            value: centavosParaPreco(pacote.precoMensalCentavos),
                           });
                           return [
                             h('div.field', {}, h('label', {}, 'Nome'), nome),
-                            h('div.field', {}, h('label', {}, 'GB'), gb),
-                            h('div.field', {}, h('label', {}, 'Preço em euros'), preco),
+                            h('div.field', {}, h('label', {}, 'GB de sincronização'), gb),
+                            h('div.field', {}, h('label', {}, 'Preço anual (kwanza)'), preco),
+                            h(
+                              'div.field',
+                              {},
+                              h('label', {}, 'Preço mensal (kwanza)'),
+                              mensal,
+                              h('p.hint', {}, 'Vazio = anual a dividir por doze, mais 10%.'),
+                            ),
                             h(
                               'div.actions',
                               {},
@@ -506,7 +523,10 @@ async function pacotesView(api) {
                                     close({
                                       nome: nome.value.trim(),
                                       gb: Number.parseInt(gb.value, 10),
-                                      precoCentavos: precoParaCentavos(preco.value),
+                                      precoAnualCentavos: precoParaCentavos(preco.value),
+                                      precoMensalCentavos: mensal.value.trim()
+                                        ? precoParaCentavos(mensal.value)
+                                        : undefined,
                                     }),
                                 },
                                 'Guardar',
@@ -576,8 +596,8 @@ async function pacotesView(api) {
       await api.adminCreatePackage({
         nome: String(values.nome).trim(),
         gb: Number.parseInt(values.gb, 10),
-        precoCentavos: precoParaCentavos(values.preco),
-        moeda: values.moeda || 'EUR',
+        precoAnualCentavos: precoParaCentavos(values.preco),
+        moeda: values.moeda || 'AOA',
         ativo: true,
       });
       toast('Pacote criado.');
@@ -594,12 +614,12 @@ async function pacotesView(api) {
       required: true,
       value: '5',
     }),
-    field('Preço em euros', {
+    field('Preço anual (kwanza)', {
       name: 'preco',
       required: false,
-      hint: 'Deixa vazio para «a combinar».',
+      hint: 'Deixa vazio para «a combinar». O mensal é calculado a partir deste.',
     }),
-    field('Moeda', { name: 'moeda', value: 'EUR', maxlength: '3', required: true }),
+    field('Moeda', { name: 'moeda', value: 'AOA', maxlength: '3', required: true }),
   );
 
   await desenhar();

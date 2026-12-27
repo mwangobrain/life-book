@@ -145,6 +145,9 @@ export async function listCategories() {
 /** POST /api/v1/books */
 export async function createBook(ctx) {
   const user = requireUser(ctx);
+  const quotas = ctx.quotas();
+  quotas.exigir('livrosIa');
+  quotas.verificar('livrosIa');
   const body = ctx.body || {};
   const categoria = categoriaById(String(body.categoria || ''));
   if (!categoria) {
@@ -215,6 +218,7 @@ export async function createBook(ctx) {
       agora,
     );
 
+  quotas.registar('livrosIa');
   const row = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(id);
   return { status: 201, body: { book: publicBook(row, []) } };
 }

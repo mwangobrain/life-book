@@ -87,6 +87,18 @@ export const errors = {
       missing,
       message: 'Falta a chave do Gemini (GEMINI_API_KEY).',
     }),
+  planLimit: ({ funcionalidade, descricao, limite, plano }) =>
+    new ApiError(
+      402,
+      'plan_limit',
+      limite === 0
+        ? `O pacote ${plano || ''} não inclui ${descricao || funcionalidade}.`.replace('  ', ' ')
+        : `Chegaste ao limite do pacote ${plano || ''}: ${descricao || funcionalidade} (${limite}).`.replace(
+            '  ',
+            ' ',
+          ),
+      { funcionalidade, limite, plano },
+    ),
   illustrateUnavailable: (missing) =>
     new ApiError(
       503,

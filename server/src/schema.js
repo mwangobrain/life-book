@@ -1,5 +1,6 @@
 // Esquema SQL idempotente — executado em cada arranque/migração.
 // Princípio: a BD só guarda ciphertext do sync e metadados; nunca conteúdo em claro de sync.
+import { PLANOS } from './comercial/planos.js';
 export function applySchema(db, { defaultPackages = true } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -290,6 +291,15 @@ export function applySchema(db, { defaultPackages = true } = {}) {
     CREATE INDEX IF NOT EXISTS idx_seals_user ON seals(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_seals_vencidas ON seals(open_date, open_estado);
 
+    -- Quotas dos pacotes (§15.9): uma linha por utilizador, funcionalidade e mês.
+    CREATE TABLE IF NOT EXISTS usage_counters (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      funcionalidade TEXT NOT NULL,
+      periodo TEXT NOT NULL,
+      contagem INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, funcionalidade, periodo)
+    );
+
     CREATE TABLE IF NOT EXISTS admin_audit (
       id TEXT PRIMARY KEY,
       admin_user_id TEXT,
@@ -309,6 +319,18 @@ export function applySchema(db, { defaultPackages = true } = {}) {
   addColumnIfMissing(db, 'users', 'updated_at', 'TEXT');
   addColumnIfMissing(db, 'licenses', 'user_id', 'TEXT');
   addColumnIfMissing(db, 'licenses', 'package_gb', 'INTEGER');
+  // Pacotes por funcionalidades (§15.9): preço anual e mensal, o que inclui e os limites.
+  addColumnIfMissing(db, 'packages', 'descricao', "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, 'packages', 'preco_anual_centavos', 'INTEGER');
+  addColumnIfMissing(db, 'packages', 'preco_mensal_centavos', 'INTEGER');
+  addColumnIfMissing(db, 'packages', 'inclui_json', "TEXT NOT NULL DEFAULT '{}'");
+  addColumnIfMissing(db, 'packages', 'limites_json', "TEXT NOT NULL DEFAULT '{}'");
+  // O pedido guarda o ciclo e o valor a pagar (o preço muda sem reescrever a história).
+  addColumnIfMissing(db, 'license_requests', 'package_ciclo', "TEXT NOT NULL DEFAULT 'anual'");
+  addColumnIfMissing(db, 'license_requests', 'valor_centavos', 'INTEGER');
+  // A licença sabe de que pacote veio (para as quotas saberem o que o utilizador pode).
+  addColumnIfMissing(db, 'licenses', 'package_id', 'TEXT');
+  addColumnIfMissing(db, 'licenses', 'ciclo', "TEXT NOT NULL DEFAULT 'anual'");
 
   if (defaultPackages) seedDefaultPackages(db);
   return db;
@@ -325,39 +347,84 @@ function addColumnIfMissing(db, table, column, definition) {
 }
 
 /**
- * Pacotes iniciais. Os preços vêm do ambiente (PACKAGE_*_CENTS) para sobreviverem à
- * recriação da base; 0 significa «por anunciar» e o painel pode sempre trocá-los.
+ * Pacotes iniciais (§15.9): três planos por funcionalidades, com preço anual e mensal.
+ * Os valores vivem em `comercial/planos.js`; o ambiente só pode trocar os preços anuais
+ * (PACKAGE_ESSENCIAL_CENTS, PACKAGE_FAMILIA_CENTS, PACKAGE_ARQUIVO_CENTS), e o painel
+ * pode sempre ajustá-los depois. O que já existir na base não é reescrito.
  * @param {object} db
  * @param {{packagePrices?: object, packageCurrency?: string}} [config]
  */
 export function seedDefaultPackages(db, config = {}) {
-  const prices = config.packagePrices || {};
   const moeda = config.packageCurrency || 'AOA';
-  // Uma base que já exista pode ter os pacotes a 0: completa-os com os valores do
-  // ambiente sem tocar em preços que o admin já tenha definido.
-  const fill = db.prepare(
-    'UPDATE packages SET preco_centavos = ?, moeda = ?, atualizado_em = ? WHERE id = ? AND preco_centavos = 0',
-  );
+  const precos = config.packagePrices || {};
+  const envAnual = {
+    pkg_essencial: precos.pkg_essencial,
+    pkg_familia: precos.pkg_familia,
+    pkg_arquivo: precos.pkg_arquivo,
+  };
   const stamp = new Date().toISOString();
-  Object.entries(prices).forEach(([id, cents]) => {
-    if (Number.isInteger(cents) && cents > 0) fill.run(cents, moeda, stamp, id);
-  });
-  const count = db.prepare('SELECT COUNT(*) AS c FROM packages').get().c;
-  if (count > 0) return;
-  const now = stamp;
-  const insert = db.prepare(
-    `INSERT INTO packages (id, nome, gb, preco_centavos, moeda, ativo, ordem, criado_em, atualizado_em)
-     VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-  );
-  [
-    ['pkg_1gb', 'Essencial', 1, 1],
-    ['pkg_5gb', 'Família', 5, 2],
-    ['pkg_20gb', 'Arquivo', 20, 3],
-  ].forEach(([id, nome, gb, ordem]) =>
-    insert.run(id, nome, gb, priceOrZero(prices[id]), moeda, ordem, now, now),
-  );
-}
 
-function priceOrZero(value) {
-  return Number.isInteger(value) && value > 0 ? value : 0;
+  // Os pacotes por GB da versão anterior deixam de existir: nada os referencia.
+  db.prepare(
+    "DELETE FROM packages WHERE id IN ('pkg_1gb', 'pkg_5gb', 'pkg_20gb')",
+  ).run();
+
+  const existe = db.prepare('SELECT id FROM packages WHERE id = ?');
+  const inserir = db.prepare(
+    `INSERT INTO packages
+       (id, nome, descricao, gb, preco_centavos, preco_anual_centavos, preco_mensal_centavos,
+        moeda, inclui_json, limites_json, ativo, ordem, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  );
+  const atualizar = db.prepare(
+    `UPDATE packages SET nome = ?, descricao = ?, gb = ?, inclui_json = ?, limites_json = ?,
+       moeda = ?, atualizado_em = ? WHERE id = ?`,
+  );
+  const preco = db.prepare(
+    'UPDATE packages SET preco_centavos = ?, preco_anual_centavos = ?, preco_mensal_centavos = ?, atualizado_em = ? WHERE id = ?',
+  );
+
+  PLANOS.forEach((plano) => {
+    const anual = Number.isInteger(envAnual[plano.id]) && envAnual[plano.id] > 0
+      ? envAnual[plano.id]
+      : plano.precoAnualCentavos;
+    // O mensal acompanha sempre o anual: anual/12 + 10%, arredondado ao kwanza.
+    const mensal = Math.round((anual / 12) * 1.1);
+    if (existe.get(plano.id)) {
+      atualizar.run(
+        plano.nome,
+        plano.descricao,
+        plano.gb,
+        JSON.stringify(plano.inclui),
+        JSON.stringify(plano.limites),
+        moeda,
+        stamp,
+        plano.id,
+      );
+      // Um preço já definido (pelo painel) não é reescrito a cada arranque; um preço
+      // a 0 é «por anunciar» e recebe o do plano ou o do ambiente.
+      const atual = db
+        .prepare('SELECT preco_anual_centavos AS anual, preco_centavos AS legado FROM packages WHERE id = ?')
+        .get(plano.id);
+      if (!atual || !atual.anual || atual.anual === 0) {
+        preco.run(anual, anual, mensal, stamp, plano.id);
+      }
+    } else {
+      inserir.run(
+        plano.id,
+        plano.nome,
+        plano.descricao,
+        plano.gb,
+        anual,
+        anual,
+        mensal,
+        moeda,
+        JSON.stringify(plano.inclui),
+        JSON.stringify(plano.limites),
+        plano.ordem,
+        stamp,
+        stamp,
+      );
+    }
+  });
 }

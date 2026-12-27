@@ -131,15 +131,17 @@
         <div class="envolvente">
           <h2>Pacotes</h2>
           <p class="lead estreito">
-            Pagas uma vez pela licença e pelo espaço de sincronização que precisares. Sem
-            subscrição mensal.
+            Três pacotes, pela licença anual. O que os separa são as funcionalidades: o Essencial
+            guarda o livro, o Família acrescenta pesquisa, voz e ilustrações, o Arquivo tem tudo
+            com margem. Podes pagar ao ano, ou ao mês com 10% em cima.
           </p>
           <div id="pacotes" class="pacotes" aria-live="polite">
             <p class="aviso">A carregar pacotes…</p>
           </div>
           <p class="nota-precos">
-            O espaço é para o livro cifrado sincronizado entre os teus dispositivos. O livro
-            funciona sempre no dispositivo, mesmo quando o pacote está cheio.
+            O livro funciona sempre no dispositivo, mesmo quando o pacote está cheio. As
+            pesquisas, os livros com IA, as ilustrações e a voz têm limites mensais porque são
+            serviços que pagamos a cada uso — o limite é o que mantém o preço possível.
           </p>
         </div>
       </section>
@@ -250,6 +252,14 @@
               <select id="pacote" name="packageId" required>
                 <option value="">Escolhe um pacote</option>
               </select>
+            </div>
+            <div class="campo">
+              <label for="ciclo">Pagamento</label>
+              <select id="ciclo" name="ciclo" required>
+                <option value="anual">Anual</option>
+                <option value="mensal">Mensal (+10%)</option>
+              </select>
+              <p class="ajuda">O mensal é o valor anual a dividir por doze, mais 10%.</p>
             </div>
             <div class="campo">
               <label for="livro">Nome do livro</label>

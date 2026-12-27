@@ -189,8 +189,24 @@ export function createMailer(config, { transport = null } = {}) {
   };
 }
 
-/** Mensagem de entrega: conta criada, palavra-passe temporária e onde entrar. */
-export function credentialsEmail({ nome, email, referencia, gb, palavraPasse, appUrl, licenca }) {
+/** Mensagem de entrega: conta criada, palavra-passe temporária, pacote e validade. */
+export function credentialsEmail({
+  nome,
+  email,
+  referencia,
+  plano = '',
+  ciclo = 'anual',
+  validoAte = '',
+  gb,
+  palavraPasse,
+  appUrl,
+  licenca,
+}) {
+  const validade = validoAte
+    ? `A licença ${
+        ciclo === 'mensal' ? 'mensal' : 'anual'
+      } é válida até ${new Date(validoAte).toLocaleDateString('pt-PT')}.`
+    : '';
   const linhas = [
     `Olá ${nome},`,
     '',
@@ -202,7 +218,8 @@ export function credentialsEmail({ nome, email, referencia, gb, palavraPasse, ap
     '',
     `Entra em ${appUrl}, liga a conta em «Os meus dados» e troca a palavra-passe temporária.`,
     '',
-    `O teu pacote é de ${gb} GB de sincronização cifrada. O conteúdo do teu livro é cifrado neste dispositivo: nem nós conseguimos lê-lo.`,
+    `O teu pacote é o ${plano || 'que escolheste'}, com ${gb} GB de sincronização cifrada. ${validade}`.trim(),
+    'O conteúdo do teu livro é cifrado neste dispositivo: nem nós conseguimos lê-lo.',
     '',
     'Código de licença (guarda-o; é pessoal e não se transfere):',
     licenca || '(segue na mensagem do administrador)',

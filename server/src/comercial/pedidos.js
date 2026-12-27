@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { hashPassword, nowIso, randomId, randomToken, sha256Hex } from '../crypto.js';
+import { CICLOS, planoDaBase, precoDoCiclo } from './planos.js';
 import { issueLicenseCode } from '../license.js';
 import { credentialsEmail, resetEmail } from '../mail.js';
 import { getSetting, nextReference, referencePrefixOf, SETTING_KEYS, setSetting } from '../settings.js';
@@ -50,13 +51,21 @@ export function audit(db, { adminUserId = null, acao, alvoTipo = '', alvoId = ''
 }
 
 export function publicPackage(row) {
+  const plano = planoDaBase(row);
   return {
     id: row.id,
     nome: row.nome,
+    descricao: plano.descricao,
     gb: row.gb,
-    precoCentavos: row.preco_centavos,
     moeda: row.moeda,
-    preco: row.preco_centavos > 0 ? row.preco_centavos / 100 : null,
+    // `precoCentavos` continua a ser o anual, para quem já lia este campo.
+    precoCentavos: plano.precoAnualCentavos,
+    precoAnualCentavos: plano.precoAnualCentavos,
+    precoMensalCentavos: plano.precoMensalCentavos,
+    preco: plano.precoAnualCentavos > 0 ? plano.precoAnualCentavos / 100 : null,
+    precoMensal: plano.precoMensalCentavos > 0 ? plano.precoMensalCentavos / 100 : null,
+    inclui: plano.inclui,
+    limites: plano.limites,
     ativo: Boolean(row.ativo),
     ordem: row.ordem,
     quotaBytes: row.gb * GIB,
@@ -76,6 +85,8 @@ export function publicRequest(row, { withDelivery = false } = {}) {
       id: row.package_id,
       nome: row.package_nome,
       gb: row.package_gb,
+      ciclo: row.package_ciclo || 'anual',
+      valorCentavos: row.valor_centavos ?? null,
     },
     livro: row.livro_nome,
     estado: row.estado,
@@ -105,7 +116,12 @@ export function publicRequestForClient(row) {
   return {
     referencia: row.referencia,
     estado: row.estado,
-    pacote: { nome: row.package_nome, gb: row.package_gb },
+    pacote: {
+      nome: row.package_nome,
+      gb: row.package_gb,
+      ciclo: row.package_ciclo || 'anual',
+      valorCentavos: row.valor_centavos ?? null,
+    },
     livro: row.livro_nome,
     criadoEm: row.criado_em,
     comprovativoRecebido: Boolean(row.comprovativo_ficheiro),
@@ -132,13 +148,21 @@ export function listPackages(db, { onlyActive = false } = {}) {
     .map(publicPackage);
 }
 
-export function createPackage(db, { nome, gb, precoCentavos, moeda, ativo, ordem }) {
+export function createPackage(
+  db,
+  { nome, descricao = '', gb, precoAnualCentavos, precoMensalCentavos, moeda, ativo, ordem },
+) {
   const id = randomId('pkg');
   const now = nowIso();
+  const anual = precoAnualCentavos ?? 0;
+  // Sem preço mensal indicado, o mensal é o anual a dividir por doze, mais 10%.
+  const mensal = precoMensalCentavos ?? Math.round((anual / 12) * 1.1);
   db.prepare(
-    `INSERT INTO packages (id, nome, gb, preco_centavos, moeda, ativo, ordem, criado_em, atualizado_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, nome, gb, precoCentavos, moeda, ativo ? 1 : 0, ordem, now, now);
+    `INSERT INTO packages
+       (id, nome, descricao, gb, preco_centavos, preco_anual_centavos, preco_mensal_centavos,
+        moeda, ativo, ordem, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, nome, descricao, gb, anual, anual, mensal, moeda, ativo ? 1 : 0, ordem, now, now);
   return publicPackage(db.prepare('SELECT * FROM packages WHERE id = ?').get(id));
 }
 
@@ -149,8 +173,10 @@ export function patchPackage(db, id, changes) {
   const values = [];
   const map = {
     nome: 'nome',
+    descricao: 'descricao',
     gb: 'gb',
-    precoCentavos: 'preco_centavos',
+    precoAnualCentavos: 'preco_anual_centavos',
+    precoMensalCentavos: 'preco_mensal_centavos',
     moeda: 'moeda',
     ativo: 'ativo',
     ordem: 'ordem',
@@ -160,6 +186,19 @@ export function patchPackage(db, id, changes) {
     sets.push(`${column} = ?`);
     values.push(key === 'ativo' ? (changes[key] ? 1 : 0) : changes[key]);
   });
+  if (changes.limites !== undefined) {
+    sets.push('limites_json = ?');
+    values.push(JSON.stringify(changes.limites || {}));
+  }
+  if (changes.inclui !== undefined) {
+    sets.push('inclui_json = ?');
+    values.push(JSON.stringify(changes.inclui || {}));
+  }
+  // O preço anual manda no `preco_centavos` legado, para não haver duas verdades.
+  if (changes.precoAnualCentavos !== undefined) {
+    sets.push('preco_centavos = ?');
+    values.push(changes.precoAnualCentavos);
+  }
   if (!sets.length) return publicPackage(row);
   sets.push('atualizado_em = ?');
   values.push(nowIso(), id);
@@ -183,6 +222,8 @@ export function deletePackage(db, id) {
 export function createRequest(db, input) {
   const pkg = db.prepare('SELECT * FROM packages WHERE id = ? AND ativo = 1').get(input.packageId);
   if (!pkg) return null;
+  const ciclo = CICLOS.includes(input.ciclo) ? input.ciclo : 'anual';
+  const valor = precoDoCiclo(planoDaBase(pkg), ciclo);
   const token = randomToken(24);
   const id = randomId('req');
   const referencia = nextReference(db, { prefix: referencePrefixOf(db) });
@@ -190,8 +231,9 @@ export function createRequest(db, input) {
   db.prepare(
     `INSERT INTO license_requests
        (id, referencia, token_hash, nome, email, telefone, pais, cidade,
-        package_id, package_nome, package_gb, livro_nome, estado, criado_em, atualizado_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pedido', ?, ?)`,
+        package_id, package_nome, package_gb, package_ciclo, valor_centavos,
+        livro_nome, estado, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pedido', ?, ?)`,
   ).run(
     id,
     referencia,
@@ -204,11 +246,13 @@ export function createRequest(db, input) {
     pkg.id,
     pkg.nome,
     pkg.gb,
+    ciclo,
+    valor,
     input.livroNome,
     now,
     now,
   );
-  return { id, token, referencia };
+  return { id, token, referencia, ciclo, valorCentavos: valor };
 }
 
 export function listRequests(db, { estado = null, q = '', limit = 50, offset = 0 } = {}) {
@@ -337,13 +381,20 @@ export async function approveRequest({ db, config, keys, mailer, id, adminId }) 
   const licenseId = randomId('lic');
   const quotaBytes = row.package_gb * GIB;
   const now = nowIso();
+  const pkg = db.prepare('SELECT * FROM packages WHERE id = ?').get(row.package_id);
+  const plano = planoDaBase(pkg);
+  const ciclo = row.package_ciclo || 'anual';
+  // Licença anual (ou mensal): a validade é o que se paga, e o pacote diz o que se pode.
+  const dias = ciclo === 'mensal' ? 30 : 365;
+  const expiraEm = new Date(Date.now() + dias * 24 * 60 * 60 * 1000).toISOString();
+  const dispositivos = (plano && plano.limites && plano.limites.dispositivos) || 1;
 
   const emitir = () => {
     const license = {
       id: licenseId,
-      plan: 'lifetime',
-      max_devices: 1,
-      expires_at: null,
+      plan: 'annual',
+      max_devices: dispositivos,
+      expires_at: expiraEm,
       created_at: now,
       customer_name: row.nome,
       customer_email: row.email,
@@ -354,9 +405,22 @@ export async function approveRequest({ db, config, keys, mailer, id, adminId }) 
     db.prepare(
       `INSERT INTO licenses
          (id, key_prefix, plan, status, max_devices, expires_at, customer_name, customer_email,
-          created_at, updated_at, user_id, package_gb)
-       VALUES (?, ?, 'lifetime', 'active', 1, NULL, ?, ?, ?, ?, ?, ?)`,
-    ).run(licenseId, issued.keyPrefix, row.nome, row.email, now, now, userId, row.package_gb);
+          created_at, updated_at, user_id, package_gb, package_id, ciclo)
+       VALUES (?, ?, 'annual', 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      licenseId,
+      issued.keyPrefix,
+      dispositivos,
+      expiraEm,
+      row.nome,
+      row.email,
+      now,
+      now,
+      userId,
+      row.package_gb,
+      row.package_id,
+      ciclo,
+    );
     db.prepare(
       `INSERT INTO users (id, email, password_hash, display_name, role, created_at, quota_bytes, license_id, must_change_password)
        VALUES (?, ?, ?, ?, 'user', ?, ?, ?, 1)`,
@@ -374,6 +438,9 @@ export async function approveRequest({ db, config, keys, mailer, id, adminId }) 
     palavraPasse: password,
     appUrl: config.appPublicUrl,
     licenca: codigo,
+    plano: row.package_nome,
+    ciclo,
+    validoAte: expiraEm,
   });
   let entregue = false;
   try {
@@ -411,7 +478,14 @@ export async function approveRequest({ db, config, keys, mailer, id, adminId }) 
     ok: true,
     entregue,
     conta: { id: userId, quotaBytes },
-    licenca: { id: licenseId, plan: 'lifetime', gb: row.package_gb, codigo: entregue ? null : codigo },
+    licenca: {
+      id: licenseId,
+      plan: 'annual',
+      ciclo,
+      gb: row.package_gb,
+      expiraEm,
+      codigo: entregue ? null : codigo,
+    },
     mensagem: entregue ? null : mensagem.text,
   };
 }

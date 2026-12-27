@@ -419,6 +419,57 @@ ul {
   margin: 0;
 }
 
+.pacote__descricao {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--umber);
+  min-height: 3.2em;
+}
+
+.pacote__preco span {
+  font-size: 0.85rem;
+  color: var(--umber);
+  font-weight: 400;
+}
+
+.pacote__mensal {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  color: var(--umber);
+  min-height: 1.2em;
+}
+
+.pacote__lista {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  font-family: var(--sans);
+  font-size: 0.88rem;
+}
+
+.pacote__linha {
+  padding-left: 1.1rem;
+  position: relative;
+  line-height: 1.35;
+}
+
+.pacote__linha::before {
+  content: '·';
+  position: absolute;
+  left: 0.2rem;
+  color: var(--forest);
+  font-weight: 700;
+}
+
+.pacote__linha--fora {
+  color: var(--umber);
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
 .pacote .botao {
   margin-top: auto;
   text-align: center;

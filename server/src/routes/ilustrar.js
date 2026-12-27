@@ -5,6 +5,9 @@ import { ESTILOS, MAX_PROMPT } from '../ilustrar/index.js';
 
 export async function gerar(ctx) {
   requireUser(ctx);
+  const quotas = ctx.quotas();
+  quotas.exigir('ilustracao');
+  quotas.verificar('ilustracoes');
   const corpo = ctx.body || {};
   const texto = String(corpo.texto || '').trim();
   const estilo = String(corpo.estilo || 'ilustracao');
@@ -21,5 +24,7 @@ export async function gerar(ctx) {
   if (!ESTILOS[estilo]) {
     throw errors.validationError('Estilo desconhecido.', { estilo: 'Escolhe um estilo da lista.' });
   }
-  return { status: 200, body: await ctx.ilustrar.ilustrar({ texto, estilo }) };
+  const resultado = await ctx.ilustrar.ilustrar({ texto, estilo });
+  quotas.registar('ilustracoes');
+  return { status: 200, body: resultado };
 }

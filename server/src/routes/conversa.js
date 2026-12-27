@@ -11,6 +11,9 @@ const limpar = (v) => String(v == null ? '' : v).trim();
  */
 export async function conversar(ctx) {
   requireUser(ctx);
+  const quotas = ctx.quotas();
+  quotas.exigir('conversa');
+  quotas.verificar('conversaMensagens');
   const corpo = ctx.body || {};
   const mensagens = corpo.mensagens;
 
@@ -50,5 +53,6 @@ export async function conversar(ctx) {
   }
 
   const { resposta } = await ctx.conversa.responder({ mensagens: limpas });
+  quotas.registar('conversaMensagens');
   return { status: 200, body: { resposta } };
 }

@@ -103,10 +103,11 @@ export function loadConfig(env = process.env) {
     // Pacotes iniciais: preços em centavos, por ambiente, para sobreviverem aos deploys
     // (no plano gratuito a base é recriada a cada publicação).
     packageCurrency: env.PACKAGE_CURRENCY || 'AOA',
+    // Preços anuais dos três planos (§15.9). 0 = usa o valor de `comercial/planos.js`.
     packagePrices: {
-      pkg_1gb: intOr(env.PACKAGE_1GB_CENTS, 0),
-      pkg_5gb: intOr(env.PACKAGE_5GB_CENTS, 0),
-      pkg_20gb: intOr(env.PACKAGE_20GB_CENTS, 0),
+      pkg_essencial: intOr(env.PACKAGE_ESSENCIAL_CENTS, 0),
+      pkg_familia: intOr(env.PACKAGE_FAMILIA_CENTS, 0),
+      pkg_arquivo: intOr(env.PACKAGE_ARQUIVO_CENTS, 0),
     },
     // SMTP: sem host/remetente o admin vê a mensagem pronta e a entrega fica «por enviar».
     smtpHost: env.SMTP_HOST || '',
