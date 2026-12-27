@@ -181,24 +181,47 @@ export function createSync(repo, profileId, options = {}) {
 
     /**
      * Liga este perfil a uma conta. A frase-passe nunca é guardada nem enviada:
-     * fica só a chave derivada, que o browser não deixa exportar.
+     * fica só a chave derivada, que o browser não deixa exportar. Numa conta que já
+     * sincronizou neste dispositivo a chave existe, por isso a frase-passe não volta
+     * a ser pedida — é o caso de uma sessão que o servidor terminou (deploy, troca de
+     * palavra-passe, 30 dias).
      */
     async connect({ server, email, password, passphrase, create, displayName }) {
-      if (passphrase.length < 10) {
-        throw new Error('A frase-passe de sincronização precisa de pelo menos 10 caracteres.');
-      }
-      if (passphrase === password) {
-        throw new Error('A frase-passe tem de ser diferente da palavra-passe da conta.');
-      }
       const baseUrl = normalizeServerUrl(server);
+      const before = config || (await repo.device(slot));
+      const anterior = before && before.crypto && before.baseUrl === baseUrl ? before.crypto : null;
+      if (!anterior) {
+        if (!passphrase || passphrase.length < 10) {
+          throw new Error('A frase-passe de sincronização precisa de pelo menos 10 caracteres.');
+        }
+        if (passphrase === password) {
+          throw new Error('A frase-passe tem de ser diferente da palavra-passe da conta.');
+        }
+      }
       const api = createApi({ baseUrl, ...(fetchFn ? { fetchFn } : {}) });
-      const session = create
-        ? await api.register({
-            email,
-            password,
-            ...(displayName && displayName.length > 1 ? { displayName } : {}),
-          })
-        : await api.login({ email, password });
+      let session;
+      try {
+        session = create
+          ? await api.register({
+              email,
+              password,
+              ...(displayName && displayName.length > 1 ? { displayName } : {}),
+            })
+          : await api.login({ email, password });
+      } catch (error) {
+        if (
+          !create &&
+          anterior &&
+          error instanceof ApiError &&
+          error.code === 'invalid_credentials'
+        ) {
+          throw new Error(
+            'O servidor já não conhece esta conta — o plano gratuito apaga a base em cada ' +
+              'deploy. Marca «criar uma» e usa a mesma palavra-passe: os teus dados sobem outra vez.',
+          );
+        }
+        throw error;
+      }
       const tokens = {
         accessToken: session.accessToken,
         refreshToken: session.refreshToken,
@@ -209,8 +232,20 @@ export function createSync(repo, profileId, options = {}) {
         getTokens: async () => tokens,
       });
       const remote = await authed.getSnapshot();
-      const crypto = await deriveSyncKey(passphrase, remote && remote.kdf);
-      if (remote) await decodeSnapshot(remote, crypto); // confirma a frase-passe antes de gravar
+      const crypto = anterior || (await deriveSyncKey(passphrase, remote && remote.kdf));
+      if (remote) {
+        try {
+          await decodeSnapshot(remote, crypto); // confirma a frase-passe antes de gravar
+        } catch (error) {
+          if (anterior && error instanceof WrongPasswordError) {
+            throw new Error(
+              'Neste servidor os dados foram cifrados com outra frase-passe. Escreve-a no ' +
+                'campo «Frase-passe de sincronização» para continuares.',
+            );
+          }
+          throw error;
+        }
+      }
       config = { baseUrl, email: session.user.email, tokens, crypto, version: 0, lastSyncAt: '' };
       await repo.setDevice(slot, config);
       await sync.now();

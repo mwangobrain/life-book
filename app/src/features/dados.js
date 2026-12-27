@@ -224,10 +224,13 @@ function conflictSection(ctx) {
 }
 
 function connectForm(ctx, config, done) {
+  // Já sincronizou aqui: a chave de cifra fica guardada, por isso só se pede a conta.
+  const jaCifrado = Boolean(config && config.crypto);
   return form(
     async (values) => {
       await ctx.sync.connect({
         ...values,
+        passphrase: values.passphrase || '',
         create: Boolean(values.create),
         displayName: ctx.repo.profile().fullName.slice(0, 80),
       });
@@ -257,16 +260,17 @@ function connectForm(ctx, config, done) {
         type: 'password',
         required: true,
         minlength: 8,
-        autocomplete: 'off',
+        autocomplete: 'current-password',
       }),
-      field('Frase-passe de sincronização', {
-        name: 'passphrase',
-        type: 'password',
-        required: true,
-        minlength: 10,
-        autocomplete: 'off',
-        hint: 'Cifra os dados antes de saírem daqui. Usa a mesma em todos os dispositivos.',
-      }),
+      !jaCifrado &&
+        field('Frase-passe de sincronização', {
+          name: 'passphrase',
+          type: 'password',
+          required: true,
+          minlength: 10,
+          autocomplete: 'off',
+          hint: 'Cifra os dados antes de saírem daqui. Usa a mesma em todos os dispositivos.',
+        }),
     ),
     checkbox('Ainda não tenho conta: criar uma', { name: 'create' }),
   );

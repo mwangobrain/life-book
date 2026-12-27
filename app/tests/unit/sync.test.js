@@ -142,6 +142,42 @@ describe('sincronização', () => {
     expect(a.sync.state().status).toBe('signed-out');
     expect(titles(a)).toEqual(['original']);
   });
+  it('volta a ligar a conta só com email e palavra-passe, sem a frase-passe', async () => {
+    const { a } = await pair();
+    const antes = (await a.repo.device('sync:pa')).crypto;
+    await a.repo.setDevice('sync:pa', { ...(await a.repo.device('sync:pa')), tokens: null });
+    await a.sync.now();
+    expect(a.sync.state().status).toBe('signed-out');
+    await a.sync.connect({
+      server: ACCOUNT.server,
+      email: ACCOUNT.email,
+      password: ACCOUNT.password,
+    });
+    expect(a.sync.state().status).toBe('idle');
+    expect(titles(a)).toEqual(['original']);
+    expect((await a.repo.device('sync:pa')).crypto.salt).toBe(antes.salt);
+  });
+
+  it('base do servidor apagada: diz o que fazer e retoma criando a conta de novo', async () => {
+    const { a } = await pair();
+    server.users.clear();
+    server.expireAccess();
+    await expect(
+      a.sync.connect({ server: ACCOUNT.server, email: ACCOUNT.email, password: ACCOUNT.password }),
+    ).rejects.toThrow('apaga a base em cada');
+    await a.sync.connect({
+      server: ACCOUNT.server,
+      email: ACCOUNT.email,
+      password: ACCOUNT.password,
+      create: true,
+    });
+    expect(a.sync.state().status).toBe('idle');
+    expect(titles(a)).toEqual(['original']);
+    // A chave de cifra foi mantida: um dispositivo novo lê o que voltou a subir.
+    const b = await device('pb2');
+    await b.sync.connect(ACCOUNT);
+    expect(titles(b)).toEqual(['original']);
+  });
   it('recusa a frase-passe errada sem tocar nos dados', async () => {
     await pair();
     const c = await device('pc');
