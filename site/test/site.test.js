@@ -22,6 +22,12 @@ const VALIDOS = {
   livroNome: 'A minha vida',
 };
 
+test('preço: o kwanza escreve-se com Kz', async () => {
+  const { formatPrice } = await import('../assets/site.js');
+  assert.equal(formatPrice(30000000, 'AOA'), '300\u00a0000,00 Kz');
+  assert.equal(formatPrice(0, 'AOA'), 'Preço a combinar');
+});
+
 test('formulário: dados completos produzem o corpo do pedido normalizado', () => {
   const { payload, fields } = buildRequestPayload(VALIDOS);
   assert.equal(fields, undefined);

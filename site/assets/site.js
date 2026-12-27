@@ -23,14 +23,22 @@ export function estadoLabel(estado) {
 /** Preço em cêntimos → texto pt-PT; 0 ou vazio é «a combinar». */
 export function formatPrice(precoCentavos, moeda = 'EUR') {
   if (!Number.isInteger(precoCentavos) || precoCentavos <= 0) return 'Preço a combinar';
+  const valor = precoCentavos / 100;
+  // O kwanza lê-se com «Kz», e não com o código ISO que a Intl devolve.
+  if (String(moeda).toUpperCase() === 'AOA') {
+    return `${new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2 }).format(valor)} Kz`;
+  }
   try {
     return new Intl.NumberFormat('pt-PT', { style: 'currency', currency: moeda || 'EUR' }).format(
-      precoCentavos / 100,
+      valor,
     );
   } catch {
-    return `${(precoCentavos / 100).toFixed(2)} ${moeda || 'EUR'}`;
+    return `${valor.toFixed(2)} ${moeda || 'EUR'}`;
   }
 }
+
+/** «1 livro», «2 livros». */
+const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
 export function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
@@ -206,29 +214,40 @@ function listaLimites(pacote) {
     lista.append(linhaLimite(texto, incluido && limites[chave] !== 0));
   };
   lista.append(linhaLimite(`${limites.armazenamentoGb || pacote.gb} GB de sincronização`));
-  lista.append(linhaLimite(`${limites.dispositivos || 1} dispositivo(s)`));
+  lista.append(linhaLimite(plural(limites.dispositivos || 1, 'dispositivo', 'dispositivos')));
   item(
     'pesquisasVida',
-    limites.pesquisasVida ? `${limites.pesquisasVida} pesquisas da Vida Digital por mês` : 'Sem Vida Digital',
+    limites.pesquisasVida
+      ? `${plural(limites.pesquisasVida, 'pesquisa', 'pesquisas')} da Vida Digital por mês`
+      : 'Sem Vida Digital',
     Boolean(inclui.vidaDigital),
   );
   item(
     'livrosIa',
-    limites.livrosIa ? `${limites.livrosIa} livro(s) com IA por mês` : 'Sem livros com IA',
+    limites.livrosIa
+      ? `${plural(limites.livrosIa, 'livro', 'livros')} com IA por mês`
+      : 'Sem livros com IA',
     Boolean(inclui.livrosIa),
   );
   item(
     'ilustracoes',
-    limites.ilustracoes ? `${limites.ilustracoes} ilustrações por mês` : 'Sem ilustrações',
+    limites.ilustracoes
+      ? `${plural(limites.ilustracoes, 'ilustração', 'ilustrações')} por mês`
+      : 'Sem ilustrações',
     Boolean(inclui.ilustracao),
   );
-  if (limites.vozMinutos) lista.append(linhaLimite(`${limites.vozMinutos} minutos de voz por mês`));
+  if (limites.vozMinutos)
+    lista.append(linhaLimite(`${limites.vozMinutos} minutos de voz por mês`));
   if (limites.conversaMensagens)
     lista.append(linhaLimite(`${limites.conversaMensagens} mensagens de acompanhamento`));
   if (limites.linksColaboracao)
-    lista.append(linhaLimite(`${limites.linksColaboracao} links de colaboração ativos`));
+    lista.append(
+      linhaLimite(`${plural(limites.linksColaboracao, 'link ativo', 'links ativos')} de colaboração`),
+    );
   if (limites.cartasEmail)
-    lista.append(linhaLimite(`${limites.cartasEmail} carta(s) entregue(s) por email`));
+    lista.append(
+      linhaLimite(`${plural(limites.cartasEmail, 'carta', 'cartas')} entregues por email`),
+    );
   return lista;
 }
 
