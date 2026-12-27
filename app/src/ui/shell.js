@@ -14,7 +14,7 @@ const POLL_MS = 5 * 60 * 1000;
  * @returns {{destroy: () => void}}
  */
 export function mountShell(root, app) {
-  const { repo, sync, profileId, views, logout } = app;
+  const { repo, sync, blobsSync, profileId, views, logout } = app;
   const drafts = new Map();
   let leave = [];
   let turn = 0;
@@ -86,7 +86,7 @@ export function mountShell(root, app) {
     leave = mineLeave;
     let page;
     try {
-      const ctx = { repo, sync, profileId, drafts, onLeave: (fn) => mineLeave.push(fn) };
+      const ctx = { repo, sync, blobsSync, profileId, drafts, onLeave: (fn) => mineLeave.push(fn) };
       page = await views[route](ctx, params);
     } catch (error) {
       page = h(

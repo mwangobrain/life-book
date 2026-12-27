@@ -4,6 +4,7 @@ import { createRepository } from './storage/repository.js';
 import { importV1 } from './storage/import-v1.js';
 import { loadLastRoute, sessionProfile, saveSession, clearSession } from './storage/prefs.js';
 import { createSync } from './services/sync.js';
+import { createBlobSync } from './services/blob-sync.js';
 import { recheckLicence } from './services/licence.js';
 import { registerServiceWorker, requestPersistence } from './services/platform.js';
 import { isKnownRoute, hashFor } from './core/router.js';
@@ -78,7 +79,14 @@ async function start(root) {
     const last = loadLastRoute();
     if (!location.hash && isKnownRoute(last)) history.replaceState(null, '', hashFor(last));
     sync = createSync(repo, profileId);
-    shell = mountShell(root, { repo, sync, profileId, views, logout });
+    // Ficheiros na nuvem (§28): o repositório avisa quando nascem blobs e o blob()
+    // procura no servidor quando o ficheiro não está neste dispositivo.
+    const blobsSync = createBlobSync({ repo, sync });
+    repo.onBlobs = (ids) => blobsSync.enviarEmSegundoPlano(ids);
+    const lerBlobLocal = repo.blob.bind(repo);
+    repo.blob = async (id) =>
+      (await lerBlobLocal(id)) || (await blobsSync.puxar(id).catch(() => null));
+    shell = mountShell(root, { repo, sync, blobsSync, profileId, views, logout });
     sync.start();
     requestPersistence();
   }

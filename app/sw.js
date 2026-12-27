@@ -3,7 +3,7 @@
  * Nunca guarda dados do utilizador nem respostas da API.
  * Ficheiro gerado por `npm run build` a partir de scripts/sw.template.js.
  */
-const VERSION = '40eec1c03d83';
+const VERSION = '5c8e1623dada';
 const PREFIX = 'livro-vivo-shell-';
 const CACHE = PREFIX + VERSION;
 const SHELL = [
@@ -20,6 +20,7 @@ const SHELL = [
   "src/config.js",
   "src/core/backup.js",
   "src/core/biblioteca.js",
+  "src/core/blob-crypto.js",
   "src/core/book.js",
   "src/core/chart.js",
   "src/core/collab.js",
@@ -67,6 +68,7 @@ const SHELL = [
   "src/features/videos.js",
   "src/main.js",
   "src/services/api.js",
+  "src/services/blob-sync.js",
   "src/services/licence.js",
   "src/services/platform.js",
   "src/services/sync.js",

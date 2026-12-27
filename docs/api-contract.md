@@ -547,7 +547,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000). Perguntas de seguimento (§21): `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30000; usa as chaves do §12). Pergunta da semana (§23): `DIGEST_CHECK_MINUTES` (30; usa o SMTP do §15 e `APP_PUBLIC_URL` no link do email). Importação (§24): `IMPORT_GEMINI_TIMEOUT_MS` (60000), `IMPORT_MAX_FILE_BYTES` (12 MiB). Livro já escrito (§25): `BOOK_IMPORT_MAX_CHARS` (400000).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000). Perguntas de seguimento (§21): `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30000; usa as chaves do §12). Pergunta da semana (§23): `DIGEST_CHECK_MINUTES` (30; usa o SMTP do §15 e `APP_PUBLIC_URL` no link do email). Importação (§24): `IMPORT_GEMINI_TIMEOUT_MS` (60000), `IMPORT_MAX_FILE_BYTES` (12 MiB). Livro já escrito (§25): `BOOK_IMPORT_MAX_CHARS` (400000). Ficheiros (§28): `BLOBS_DIR` (por omissão `data/blobs` ao lado da base), `BLOB_MAX_BYTES` (64 MiB).
 
 ---
 
@@ -1716,4 +1716,49 @@ Rota **Vídeos** (grupo Arquivo): estante de capas (fotograma + título + duraç
 
 ---
 
-*Este contrato (versão 2.6) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+---
+
+## 28. Ficheiros na nuvem do sistema — fotografias, áudios e vídeos
+
+Até aqui só o texto sincronizava: fotografias, áudios e vídeos viviam apenas no dispositivo e perdiam-se com ele. Esta secção põe os ficheiros no servidor **cifrados no dispositivo de origem** — o servidor guarda bytes que não consegue abrir.
+
+### 28.1 Rotas
+
+Todas com Bearer de utilizador.
+
+| Rota | O que faz |
+|---|---|
+| `PUT /api/v1/blobs/:id` | Envia um ficheiro cifrado. **O corpo são os bytes** (`application/octet-stream`), não JSON. Responde `{ blob: { id, bytes, sha256, updatedAt } }`. |
+| `GET /api/v1/blobs/:id` | Devolve os bytes cifrados (`application/octet-stream`). `404` se não existir. |
+| `GET /api/v1/blobs` | Lista `{ blobs: [{ id, bytes, sha256, mime, updatedAt }], total, ficheiros, limite }` — `total` já inclui o espaço do snapshot cifrado. |
+| `DELETE /api/v1/blobs/:id` | Apaga o ficheiro. `204`, ou `404`. |
+
+- `id`: `[A-Za-z0-9_-]{4,120}` (os mesmos ids dos blobs do cliente). Qualquer outro valor é recusado.
+- Tamanho por ficheiro: `BLOB_MAX_BYTES` (64 MiB por omissão) → `413 payload_too_large`.
+- Quota: a mesma do espaço de sincronização (`users.quota_bytes`, que vem do `armazenamentoGb` do pacote). Soma-se o snapshot e os ficheiros; substituir um ficheiro não conta duas vezes. Fora do limite → `413 quota_exceeded`.
+- Limite por hora: 120 envios (`blobUpload`). Os descarregamentos entram no limite geral autenticado.
+- Ficam em `BLOBS_DIR/<user_id>/<id>` no disco do servidor, com um índice em `blob_index` (tamanho, sha256). Uma escrita faz-se num ficheiro temporário e muda de nome no fim, para uma falha a meio não deixar lixo.
+
+### 28.2 Como é cifrado (cliente)
+
+`app/src/core/blob-crypto.js` — contentor `LVB1`: cabeça JSON com o IV de cada parte, seguida das partes já cifradas.
+
+- Chave: a da **sincronização** (`config.crypto.key`), não exportável, derivada da frase-passe que só o autor conhece.
+- Blocos de 4 MiB, cada um com AES-256-GCM e `aad = "blob:<id>:<n>"` — impede trocar o conteúdo de um ficheiro por outro ou reordenar blocos.
+- Um ficheiro só abre com a chave certa **e** com o id certo; um contentor adulterado lança erro em vez de devolver lixo.
+
+### 28.3 Cliente
+
+- `app/src/services/blob-sync.js`: `resumo()`, `enviarFaltam()`, `trazerFaltam()`, `enviar(id)`, `puxar(id)` e o envio em segundo plano. Uma falha num ficheiro não impede os outros.
+- O repositório avisa quando nascem blobs (`repo.onBlobs`) e o envio corre em segundo plano; `repo.blob(id)` passa a procurar no servidor quando o ficheiro não está neste dispositivo (`silenciarBlobs` evita que o que desce volte a subir).
+- Em **Os meus dados → Ficheiros**: quantos ficheiros há aqui e no servidor, espaço usado e limite, o que falta enviar e trazer, e os botões **Enviar os que faltam** e **Trazer os que faltam**.
+
+### 28.4 Limites desta versão
+
+- Só funciona com a conta ligada e a frase-passe de sincronização dada: sem a chave, nada é enviado (não se guardam ficheiros em claro).
+- Os ficheiros **não** entram nas cópias de segurança automáticas do servidor nem no snapshot; a cópia de segurança do dispositivo (§8) continua a levá-los.
+- No plano gratuito do Render o disco é efémero: os ficheiros — como a base — desaparecem no deploy. Para isto ser um arquivo a sério, a API precisa de um disco persistente (ou da caixa preta, §25 do documento de produto).
+
+---
+
+*Este contrato (versão 2.7) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

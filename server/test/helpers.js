@@ -21,12 +21,21 @@ export async function startTestServer(overrides = {}) {
   const origin = `http://127.0.0.1:${port}`;
   const base = `${origin}/api/v1`;
 
-  async function request(method, urlPath, { token, body, headers = {}, raw = false, baseUrl = base } = {}) {
+  async function request(
+    method,
+    urlPath,
+    { token, body, headers = {}, raw = false, bytes = false, baseUrl = base } = {},
+  ) {
     const finalHeaders = { ...headers };
     if (token) finalHeaders.Authorization = `Bearer ${token}`;
     let payload;
     if (body !== undefined) {
-      if (typeof body === 'string') {
+      if (Buffer.isBuffer(body) || body instanceof Uint8Array) {
+        payload = body;
+        if (!finalHeaders['Content-Type']) {
+          finalHeaders['Content-Type'] = 'application/octet-stream';
+        }
+      } else if (typeof body === 'string') {
         payload = body;
         if (!finalHeaders['Content-Type']) finalHeaders['Content-Type'] = 'application/json';
       } else {
@@ -36,6 +45,9 @@ export async function startTestServer(overrides = {}) {
     }
     const res = await fetch(`${baseUrl}${urlPath}`, { method, headers: finalHeaders, body: payload });
     if (raw) return res;
+    if (bytes) {
+      return { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) };
+    }
     const text = await res.text();
     let json = null;
     try {

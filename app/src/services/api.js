@@ -146,6 +146,61 @@ export function createApi({
     }
   };
 
+  /** Pedido binário autenticado (ficheiros cifrados, §28), com renovação da sessão. */
+  const bin = async (
+    path,
+    { method = 'GET', body = null, timeoutMs = 300000, como = 'blob' } = {},
+  ) => {
+    const pedir = async (token) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetchFn(url(path), {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(body ? { 'Content-Type': 'application/octet-stream' } : {}),
+          },
+          body,
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    let tokens = await getTokens();
+    if (!tokens) throw new ApiError(401, 'unauthorized', 'A sessão no servidor terminou.');
+    let response;
+    try {
+      response = await pedir(tokens.accessToken);
+    } catch {
+      throw new NetworkError();
+    }
+    if (response.status === 401) {
+      tokens = await renew(tokens.accessToken);
+      try {
+        response = await pedir(tokens.accessToken);
+      } catch {
+        throw new NetworkError();
+      }
+    }
+    if (!response.ok) {
+      const detalhe = await response
+        .json()
+        .then((corpo) => corpo.error || {})
+        .catch(() => ({}));
+      throw new ApiError(
+        response.status,
+        detalhe.code || 'unknown',
+        detalhe.message || 'O servidor recusou o pedido.',
+        detalhe.details,
+      );
+    }
+    if (response.status === 204) return null;
+    return como === 'json' ? response.json() : response.blob();
+  };
+
   return {
     register: (body) => open('/auth/register', { method: 'POST', body }),
     login: (body) => open('/auth/login', { method: 'POST', body }),
@@ -238,6 +293,17 @@ export function createApi({
     // A pergunta da semana (§23): ligar, desligar e ver quando é a próxima.
     getDigest: async () => (await authed('/digest')).digest,
     setDigest: async (body) => (await authed('/digest', { method: 'PUT', body })).digest,
+
+    // Ficheiros cifrados (§28): fotografia, áudio e vídeo guardados no servidor.
+    listBlobs: () => bin('/blobs', { como: 'json' }),
+    putBlob: (id, bytes) =>
+      bin(`/blobs/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body:
+          bytes instanceof Blob ? bytes : new Blob([bytes], { type: 'application/octet-stream' }),
+      }),
+    getBlob: (id) => bin(`/blobs/${encodeURIComponent(id)}`),
+    deleteBlob: (id) => bin(`/blobs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
     // Um livro já escrito entra na biblioteca (§25.3).
     booksImport: (body) => authed('/books/import', { method: 'POST', body, timeoutMs: 120000 }),

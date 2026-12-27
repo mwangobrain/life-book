@@ -5,6 +5,7 @@ import {
   applyCors,
   clientIp,
   readJsonBody,
+  readRawBody,
   securityHeaders,
   sendError,
   sendFile,
@@ -26,6 +27,7 @@ import * as vozRoutes from './routes/voz.js';
 import * as conversaRoutes from './routes/conversa.js';
 import * as seguimentoRoutes from './routes/seguimento.js';
 import * as digestRoutes from './routes/digest.js';
+import * as blobRoutes from './routes/blobs.js';
 import * as importRoutes from './routes/import.js';
 import * as collabRoutes from './routes/collab.js';
 import * as sealRoutes from './routes/seals.js';
@@ -105,6 +107,8 @@ export function createApp({
   const vozBodyBytes = Math.ceil((config.transcribeMaxBytes * 4) / 3) + 128 * 1024;
   // A importação aceita um ficheiro (PDF, DOCX, áudio ou vídeo) em base64 (§24).
   const importBodyBytes = Math.ceil((config.importMaxFileBytes * 4) / 3) + 256 * 1024;
+  // Um ficheiro cifrado chega em bytes puros (§28).
+  const blobBodyBytes = config.blobMaxBytes + 64 * 1024;
   // A memória enviada por link leva texto e uma imagem em base64 (§18).
   const collabBodyBytes = Math.ceil((config.collabMaxFileBytes * 4) / 3) + 512 * 1024;
 
@@ -248,6 +252,17 @@ export function createApp({
 
     // Conversa segura (§17): o histórico vai no pedido, o servidor não guarda nada.
     ['POST', '/api/v1/conversa', conversaRoutes.conversar, { auth: 'user', rate: 'conversa' }],
+
+    // Ficheiros cifrados (§28): fotografias, áudios e vídeos guardados no servidor.
+    ['GET', '/api/v1/blobs', blobRoutes.listar, { auth: 'user' }],
+    [
+      'PUT',
+      '/api/v1/blobs/:id',
+      blobRoutes.enviar,
+      { auth: 'user', rawBody: true, rate: 'blobUpload', maxBodyBytes: blobBodyBytes },
+    ],
+    ['GET', '/api/v1/blobs/:id', blobRoutes.baixar, { auth: 'user' }],
+    ['DELETE', '/api/v1/blobs/:id', blobRoutes.apagar, { auth: 'user' }],
 
     // A pergunta da semana (§23): uma pergunta por email, a quem pedir.
     ['GET', '/api/v1/digest', digestRoutes.getDigest, { auth: 'user' }],
@@ -422,14 +437,20 @@ export function createApp({
       route.opts.maxBodyBytes && route.opts.maxBodyBytes > config.maxBodyBytes
         ? { ...config, maxBodyBytes: route.opts.maxBodyBytes }
         : config;
-    const body = ['POST', 'PUT', 'PATCH'].includes(req.method)
-      ? await readJsonBody(req, bodyLimit)
-      : {};
+    // Um ficheiro cifrado (§28) chega em bytes, não em JSON.
+    const bruto = ['POST', 'PUT', 'PATCH'].includes(req.method) && route.opts.rawBody;
+    const body = bruto
+      ? null
+      : ['POST', 'PUT', 'PATCH'].includes(req.method)
+        ? await readJsonBody(req, bodyLimit)
+        : {};
+    const bytes = bruto ? await readRawBody(req, bodyLimit) : null;
 
     const ctx = {
       req,
       res,
       config,
+      bytes,
       db,
       keys,
       limiter,

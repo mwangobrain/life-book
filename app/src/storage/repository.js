@@ -60,6 +60,9 @@ export function createRepository(db) {
     if (channel) channel.postMessage('changed');
   }
 
+  /** Contador de silêncio: um ficheiro que chega da nuvem não volta a subir. */
+  let silencio = 0;
+
   const repo = {
     /** Perfis existentes neste dispositivo. */
     accounts: () => done(db.transaction('accounts').objectStore('accounts').getAll()),
@@ -140,6 +143,14 @@ export function createRepository(db) {
       removeBlobs.filter(Boolean).forEach((id) => tx.objectStore('blobs').delete([owner, id]));
       await committed;
       await commitDone('local');
+      // Avisa quem trata dos ficheiros na nuvem (§28): não espera por ele.
+      if (blobs.length && !silencio) {
+        try {
+          repo.onBlobs?.(blobs.map((b) => b.id));
+        } catch {
+          // um envio que falha não estraga a gravação local
+        }
+      }
     },
 
     /**
@@ -213,6 +224,16 @@ export function createRepository(db) {
       if (!id) return null;
       const row = await done(db.transaction('blobs').objectStore('blobs').get([profileId, id]));
       return row ? new Blob([row.bytes], { type: row.type }) : null;
+    },
+
+    /** Corre sem avisar os envios automáticos (usado ao trazer ficheiros do servidor). */
+    async silenciarBlobs(fn) {
+      silencio += 1;
+      try {
+        return await fn();
+      } finally {
+        silencio -= 1;
+      }
     },
 
     blobRecords: async () =>

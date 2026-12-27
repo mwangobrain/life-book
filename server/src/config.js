@@ -76,6 +76,10 @@ export function loadConfig(env = process.env) {
     // Conversa segura (§17): o acompanhante responde com o Gemini.
     conversaGeminiTimeoutMs: intOr(env.CONVERSA_GEMINI_TIMEOUT_MS, 45000),
 
+    // Ficheiros dos utilizadores (§28): fotografia, áudio e vídeo cifrados no servidor.
+    blobsDir: env.BLOBS_DIR || path.join(path.dirname(env.DB_PATH || './data/livro-vivo.sqlite'), 'blobs'),
+    blobMaxBytes: intOr(env.BLOB_MAX_BYTES, 64 * 1024 * 1024),
+
     // Livro já escrito (§25.3): texto que entra diretamente para a biblioteca.
     bookImportMaxChars: intOr(env.BOOK_IMPORT_MAX_CHARS, 400000),
 

@@ -126,6 +126,31 @@ export async function readJsonBody(req, config) {
   return parsed;
 }
 
+/** Corpo binário (ficheiros cifrados dos utilizadores, §28): sem JSON, até ao limite. */
+export async function readRawBody(req, config) {
+  const declared = Number.parseInt(req.headers['content-length'] || '', 10);
+  if (Number.isFinite(declared) && declared > config.maxBodyBytes) {
+    req.resume();
+    throw errors.payloadTooLarge();
+  }
+  const chunks = [];
+  let size = 0;
+  let over = false;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > config.maxBodyBytes) {
+      over = true;
+      break;
+    }
+    chunks.push(chunk);
+  }
+  if (over) {
+    req.destroy();
+    throw errors.payloadTooLarge();
+  }
+  return Buffer.concat(chunks);
+}
+
 // ---------- validação ----------
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

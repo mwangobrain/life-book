@@ -481,6 +481,134 @@ function digestSection(ctx) {
   );
 }
 
+/**
+ * Ficheiros na nuvem do sistema (§28): as fotografias, os áudios e os vídeos deixam de
+ * viver só neste aparelho. Sobe-se o que aqui existe cifrado e desce-se o que falta.
+ */
+function ficheirosSection(ctx) {
+  const area = h('div', { 'aria-live': 'polite' });
+  let resumo = null;
+  let erro = '';
+  let aCarregar = true;
+
+  const tamanho = (bytes) => {
+    if (!bytes) return '0 MB';
+    const mb = bytes / (1024 * 1024);
+    return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
+  };
+
+  const desenhar = () => {
+    if (aCarregar) {
+      area.replaceChildren(h('p.meta', {}, 'A ver os ficheiros…'));
+      return;
+    }
+    if (!ctx.blobsSync) {
+      area.replaceChildren(h('p.hint', {}, 'Os ficheiros só sobem com a conta ligada.'));
+      return;
+    }
+    if (erro) {
+      area.replaceChildren(
+        h('p.warning', {}, erro),
+        h(
+          'div.actions',
+          {},
+          button('Tentar de novo', () => carregar(), { kind: 'quiet' }),
+        ),
+      );
+      return;
+    }
+    if (!resumo || !resumo.pronto) {
+      area.replaceChildren(
+        h(
+          'p.hint',
+          {},
+          'Liga a conta em Sincronização para guardares as fotografias, os áudios e os vídeos no servidor. Sem a chave de sincronização não é possível cifrá-los.',
+        ),
+      );
+      return;
+    }
+    const estado = ctx.blobsSync.estado();
+    area.replaceChildren(
+      h(
+        'p',
+        {},
+        `${resumo.local} ficheiro(s) neste dispositivo, ${resumo.remoto} no servidor. ` +
+          `${tamanho(resumo.bytes)}${resumo.limite ? ` de ${tamanho(resumo.limite)}` : ''}.`,
+      ),
+      h(
+        'p.meta',
+        {},
+        resumo.faltamEnviar ? `${resumo.faltamEnviar} por enviar` : 'Nada por enviar',
+        ' · ',
+        resumo.faltamTrazer
+          ? `${resumo.faltamTrazer} por trazer para este dispositivo`
+          : 'nada por trazer',
+      ),
+      estado.mensagem && h('p.meta', { role: 'status' }, estado.mensagem),
+      h(
+        'div.actions',
+        {},
+        button(
+          'Enviar os que faltam',
+          async () => {
+            try {
+              await ctx.blobsSync.enviarFaltam();
+            } catch (error) {
+              toast(error.message || 'Não consegui enviar os ficheiros.', 'error');
+            }
+            await carregar();
+          },
+          { kind: 'primary', disabled: !resumo.faltamEnviar },
+        ),
+        button(
+          'Trazer os que faltam',
+          async () => {
+            try {
+              await ctx.blobsSync.trazerFaltam();
+            } catch (error) {
+              toast(error.message || 'Não consegui trazer os ficheiros.', 'error');
+            }
+            await carregar();
+          },
+          { kind: 'quiet', disabled: !resumo.faltamTrazer },
+        ),
+      ),
+      h(
+        'p.hint',
+        {},
+        'Os ficheiros sobem cifrados neste dispositivo: o servidor guarda os bytes e a chave, mas não os consegue abrir. Ao abrires o livro noutro aparelho, o que faltar vem para aqui.',
+      ),
+    );
+  };
+
+  const carregar = async () => {
+    aCarregar = true;
+    erro = '';
+    desenhar();
+    try {
+      resumo = await ctx.blobsSync.resumo();
+    } catch (error) {
+      erro = error.message || 'Não consegui ver os ficheiros no servidor.';
+    }
+    aCarregar = false;
+    desenhar();
+  };
+
+  if (ctx.blobsSync) ctx.onLeave(ctx.blobsSync.subscribe(() => desenhar()));
+  carregar();
+  return h(
+    'section.sheet',
+    {},
+    h('h2', {}, 'Ficheiros'),
+    h(
+      'p',
+      {},
+      'As fotografias, os áudios e os vídeos passam a ter uma cópia cifrada no servidor — para não se perderem quando um aparelho avaria.',
+    ),
+    area,
+  );
+}
+
 export async function render(ctx) {
   const [v1Backup, lastBackup, persisted] = await Promise.all([
     ctx.repo.device('backup-v1'),
@@ -516,6 +644,7 @@ export async function render(ctx) {
     backupSection(ctx, v1Backup),
     syncSection(ctx),
     digestSection(ctx),
+    ficheirosSection(ctx),
     form(
       async (values) => {
         const profile = readProfile(values, ctx.repo.profile());

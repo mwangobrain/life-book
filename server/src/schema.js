@@ -313,6 +313,19 @@ export function applySchema(db, { defaultPackages = true } = {}) {
     );
     CREATE INDEX IF NOT EXISTS idx_digests_vencidos ON digests(enabled, next_at);
 
+    -- Ficheiros dos utilizadores (§28): índice do que está no disco do servidor. A cifra
+    -- vive em ficheiros, não na base; a base guarda só o tamanho e o resumo.
+    CREATE TABLE IF NOT EXISTS blob_index (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      sha256 TEXT NOT NULL DEFAULT '',
+      mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL,
+      PRIMARY KEY (user_id, id)
+    );
+
     CREATE TABLE IF NOT EXISTS admin_audit (
       id TEXT PRIMARY KEY,
       admin_user_id TEXT,

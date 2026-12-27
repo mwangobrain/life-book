@@ -9,6 +9,7 @@ import { ligarEntregas } from './seals/delivery.js';
 import { ligarDigest } from './digest/index.js';
 import { hashPassword, nowIso, randomId } from './crypto.js';
 import { applySchema } from './schema.js';
+import { prepararPasta } from './blobs/index.js';
 
 export async function buildServer(overrides = {}) {
   const {
@@ -25,6 +26,7 @@ export async function buildServer(overrides = {}) {
   const config = { ...loadConfig(), ...configOverrides };
   assertConfig(config);
   const db = openDb(config.dbPath);
+  prepararPasta(config);
   applySchema(db);
   const keys = loadOrCreateLicenseKeys(config, { allowGenerate: config.nodeEnv !== 'production' });
   const mail = mailer || createMailer(config);
