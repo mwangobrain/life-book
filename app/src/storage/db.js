@@ -42,6 +42,12 @@ const MIGRATIONS = [
       db.createObjectStore('rascunhos', { keyPath: ['profileId', 'id'] });
     }
   },
+  // v5 — Video-memórias: a galeria de vídeos por capas (§26).
+  function v5(db) {
+    if (!db.objectStoreNames.contains('videos')) {
+      db.createObjectStore('videos', { keyPath: ['profileId', 'id'] });
+    }
+  },
 ];
 
 /** @template T @param {IDBRequest<T>} request @returns {Promise<T>} */

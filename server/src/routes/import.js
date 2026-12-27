@@ -5,7 +5,7 @@ import { requireUser } from './auth.js';
 import { MAX_TEXTO, MIN_TEXTO, MIME_VIDEO } from '../import/index.js';
 import { MIME_ACEITES } from '../voz/index.js';
 
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+import { ehBase64 } from '../base64.js';
 
 /** Bytes que o base64 representa (o padding não conta). */
 function bytesDeBase64(texto) {
@@ -20,7 +20,7 @@ function validarBase64(corpo, campo = 'ficheiro') {
   if (!base64) {
     throw errors.validationError('Falta o ficheiro.', { [campo]: 'Envia o conteúdo em base64.' });
   }
-  if (!BASE64.test(base64)) {
+  if (!ehBase64(base64)) {
     throw errors.validationError('O ficheiro não está em base64.', { [campo]: 'Base64 inválido.' });
   }
   return base64;

@@ -1671,4 +1671,49 @@ Na **Biblioteca**, dois botões acima da estante: **Criar um livro do zero** (fo
 
 ---
 
-*Este contrato (versão 2.5) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+---
+
+## 26. Vídeo-memórias — galeria, transcrição e selo
+
+Uma estante de vídeos na app, organizada por capas como a biblioteca. O vídeo **fica no dispositivo** (blob do perfil, como as fotografias); o que viaja é o áudio, para transcrever, e a cifra, quando o vídeo é selado.
+
+### 26.1 Como os vídeos são guardados
+
+- Colecção `videos` do perfil: `{ id, titulo, data, duracao, mimeType, blobId, posterId, transcricao, memoriaId, selado, criadoEm }`. O `blobId` é o ficheiro; o `posterId` é o primeiro fotograma em JPEG (capa da estante).
+- Gravação na app: `getUserMedia({video, audio})` + `MediaRecorder`. O som é gravado **em paralelo** num segundo `MediaRecorder` (32 kbps), para a transcrição não levar o vídeo inteiro.
+- Trazer um ficheiro: `video/*` até 300 MB. Para transcrever, se o ficheiro tiver até 12 MB é enviado como está; acima disso o som é extraído no browser (`captureStream` + `MediaRecorder`, reprodução a 4×) antes de ir ao servidor.
+- A transcrição usa `POST /import/transcribe` (§24.2) e fica em `videos.transcricao`. «Criar a memória» grava uma memória com `source: "video"` e `videoId`, e o vídeo guarda `memoriaId` — a ligação fica dos dois lados.
+
+### 26.2 Selar um vídeo (Ethical Will com vídeo)
+
+`POST /api/v1/seals` passou a aceitar dois campos novos, além dos do §19:
+
+```json
+{
+  "…": "kind, recipient, recipientEmail, openDate, sealedAt, sealedBy, envelope, password",
+  "titulo": "A tarde no quintal",
+  "media": { "mimeType": "video/webm", "envelope": { "v": 1, "alg": "…", "iterations": 310000, "salt": "…", "iv": "…", "ct": "…" } }
+}
+```
+
+- O `media.envelope` é o **vídeo cifrado no dispositivo** (AES-256-GCM com a mesma palavra-passe do envelope; `aad` = texto de integração da carta + `|video`). O servidor guarda a cifra e nunca vê o vídeo.
+- Limites: vídeo até **10 MB** em claro (`ct` até 15 000 000 caracteres em base64) e corpo do pedido até 22 MB. `mimeType` tem de começar por `video/`. Fora disto → `422`.
+- O email de boas-vindas e o da data dizem «um vídeo» em vez de «uma carta» quando a carta tem vídeo.
+- `GET /api/v1/public/seals/:token/media` devolve `{ mimeType, titulo, aad, envelope }` — **só a partir da data** (`403` antes, `410` se retirada, `404` se a carta não tem vídeo). A página `envelope.html` decifra o ficheiro no browser e mostra-o num leitor.
+
+### 26.3 Cliente
+
+Rota **Vídeos** (grupo Arquivo): estante de capas (fotograma + título + duração + «com/vídeo sem memória» + selo), gravação com a câmara, upload de ficheiros, ecrã do vídeo com o leitor, a transcrição em texto, o botão de criar/abrir a memória, o formulário de selo (destinatário, email, data, palavra-passe) e o apagar.
+
+---
+
+## 27. Árvore das pessoas — famílias, amigos, colegas e outros
+
+- `people` ganhou três campos: `grupo` (`familia` por omissão, `amigos`, `colegas`, `outros`), `parents` (até dois ids de pessoas) e `imageId` (fotografia do cartão).
+- A rota **Pessoas** mostra quatro secções: nas **Famílias**, uma árvore por gerações — o nível 0 são as pessoas sem pais na lista, e cada nível seguinte desce pelos filhos, com a linha que liga as gerações. Amigos, colegas e outros aparecem em círculo, com os mesmos cartões.
+- Cada cartão é um `<details>`: à vista ficam a fotografia, o nome, a relação e se aparece no Livro; ao abrir, os dados, a filiação («filho(a) de …»), as notas, as memórias ligadas e os botões de editar e apagar.
+- Tudo é calculado no dispositivo (`app/src/core/family.js`, funções puras); nada disto passa pelo servidor.
+
+---
+
+*Este contrato (versão 2.6) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

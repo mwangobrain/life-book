@@ -4,6 +4,7 @@
 // no momento em que a carta é selada — e nunca é guardada no servidor.
 import crypto from 'node:crypto';
 import { randomToken, randomId, nowIso } from '../crypto.js';
+import { ehBase64 } from '../base64.js';
 
 export const SEAL_KINDS = Object.freeze({
   'ethical-will': 'Ethical Will',
@@ -14,6 +15,8 @@ export const SEAL_KINDS = Object.freeze({
 /** Sal do domínio — igual ao de `app/src/core/crypto.js` (senão a chave não é a mesma). */
 const DOMAIN_SALT = 'livro-vivo/envelope/v1|';
 const ITERATIONS_MAX = 5000000;
+/** Limite do texto cifrado de um envelope: 16 MB em base64 (vídeo selado, §26.4). */
+export const MAX_ENVELOPE_BASE64 = 16000000;
 
 export const TOKEN_OK = /^[A-Za-z0-9_-]{20,64}$/;
 export const DATA_OK = /^\d{4}-\d{2}-\d{2}$/;
@@ -64,8 +67,10 @@ export function envelopeValido(envelope) {
   const { v, iterations, salt, iv, ct } = envelope;
   if (v !== 1) return false;
   if (!Number.isInteger(iterations) || iterations < 1 || iterations > ITERATIONS_MAX) return false;
-  const b64 = (x) => typeof x === 'string' && /^[A-Za-z0-9+/=]{8,}$/.test(x);
-  if (!b64(salt) || !b64(iv) || !b64(ct)) return false;
+  if (!ehBase64(salt, { min: 8, max: 4096 })) return false;
+  if (!ehBase64(iv, { min: 8, max: 4096 })) return false;
+  // Um envelope de vídeo chega aos 15 MB em base64 (contrato §26.4).
+  if (!ehBase64(ct, { min: 8, max: MAX_ENVELOPE_BASE64 })) return false;
   return true;
 }
 
@@ -99,6 +104,8 @@ export function novaCarta({
   openDate,
   sealedBy,
   envelope,
+  media = null,
+  titulo = '',
 }) {
   return {
     id: randomId('sl'),
@@ -112,6 +119,9 @@ export function novaCarta({
     sealed_at: String(sealedAt || nowIso()),
     open_date: openDate,
     envelope: JSON.stringify(envelope),
+    media_mime: media ? String(media.mimeType || '').slice(0, 80) : '',
+    media_envelope: media ? String(media.envelope || '') : '',
+    titulo: String(titulo || '').slice(0, 120),
     created_at: nowIso(),
     welcome_estado: 'por_enviar',
     welcome_em: '',
@@ -126,19 +136,19 @@ export const linkDaCarta = (config, token) =>
   `${String(config.appPublicUrl || '').replace(/\/$/, '')}/envelope.html?t=${token}`;
 
 /** Primeiro email: explica como isto funciona e entrega a palavra-passe. */
-export function boasVindas({ nome, autor, palavraPasse, openDate }) {
+export function boasVindas({ nome, autor, palavraPasse, openDate, video = false }) {
   const quando = dataPorExtenso(openDate);
   return {
-    subject: `${autor} deixou-te uma carta`,
+    subject: video ? `${autor} deixou-te um vídeo` : `${autor} deixou-te uma carta`,
     text: [
       `Olá ${nome || ''},`.replace('Olá ,', 'Olá,'),
       '',
-      `${autor} deixou-te uma carta no O Livro Vivo, para abrires no dia que escolheu.`,
+      `${autor} deixou-te ${video ? 'um vídeo' : 'uma carta'} no O Livro Vivo, para abrires no dia que escolheu.`,
       '',
-      'Guarda esta palavra-passe. É ela que abre a carta — o email, sozinho, não abre nada:',
+      `Guarda esta palavra-passe. É ela que abre ${video ? 'o vídeo' : 'a carta'} — o email, sozinho, não abre nada:`,
       `  ${palavraPasse}`,
       '',
-      `A carta abre a ${quando}. Nesse dia recebes outra mensagem, com o link para a leres.`,
+      `${video ? 'O vídeo' : 'A carta'} abre a ${quando}. Nesse dia recebes outra mensagem, com o link para ${video ? 'o veres' : 'a leres'}.`,
       '',
       'Não precisas de instalar nada nem de criar conta: o link abre no browser.',
       '',
@@ -150,13 +160,13 @@ export function boasVindas({ nome, autor, palavraPasse, openDate }) {
 }
 
 /** Segundo email: na data, o link de abertura. */
-export function cartaPronta({ nome, autor, openDate, link }) {
+export function cartaPronta({ nome, autor, openDate, link, video = false }) {
   return {
-    subject: `A carta de ${autor} já pode ser aberta`,
+    subject: video ? `O vídeo de ${autor} já pode ser visto` : `A carta de ${autor} já pode ser aberta`,
     text: [
       `Olá ${nome || ''},`.replace('Olá ,', 'Olá,'),
       '',
-      `A carta que ${autor} te deixou abre hoje, ${dataPorExtenso(openDate)}.`,
+      `${video ? 'O vídeo' : 'A carta'} que ${autor} te deixou abre hoje, ${dataPorExtenso(openDate)}.`,
       '',
       'Abre aqui:',
       link,

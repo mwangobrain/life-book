@@ -23,6 +23,10 @@ import {
 
 const limpo = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 
+/** Limites do vídeo selado (§26.4): 10 MB em claro dão ~14 MB em base64. */
+const MAX_MEDIA_BASE64 = 15000000;
+const MIME_MEDIA = /^video\/(webm|mp4|quicktime|x-m4v|mpeg)/;
+
 /** Um email que falha não pode perder a carta: fica «por enviar». */
 async function tentarEnviar(ctx, mensagem) {
   try {
@@ -60,6 +64,18 @@ export async function criar(ctx) {
   if (!SEAL_KINDS[kind]) campos.kind = 'Tipo de carta desconhecido.';
   if (password.length < 8) campos.password = 'A palavra-passe precisa de pelo menos 8 caracteres.';
   if (!envelopeValido(corpo.envelope)) campos.envelope = 'O envelope cifrado está incompleto.';
+  // Vídeo selado (§26.4): a cifra viaja junto, com o seu próprio envelope.
+  const media = corpo.media || null;
+  if (media !== null) {
+    if (!media || typeof media !== 'object') campos.media = 'O vídeo selado está incompleto.';
+    else if (String((media.envelope && media.envelope.ct) || '').length > MAX_MEDIA_BASE64) {
+      campos.media = 'O vídeo passa do limite do envelope (10 MB).';
+    } else if (!MIME_MEDIA.test(String(media.mimeType || ''))) {
+      campos.media = 'O tipo do vídeo não é aceite.';
+    } else if (!envelopeValido(media.envelope)) {
+      campos.media = 'O envelope do vídeo está incompleto.';
+    }
+  }
   if (Object.keys(campos).length) {
     throw errors.validationError('Falta preencher a entrega da carta.', campos);
   }
@@ -75,15 +91,19 @@ export async function criar(ctx) {
     sealedAt: limpo(corpo.sealedAt, 40) || nowIso(),
     openDate,
     envelope: corpo.envelope,
+    media: media
+      ? { mimeType: String(media.mimeType), envelope: JSON.stringify(media.envelope) }
+      : null,
+    titulo: limpo(corpo.titulo, 120),
   });
   ctx.db
     .prepare(
       `INSERT INTO seals (id, user_id, token, owner_email, kind, recipient, recipient_email,
-        sealed_by, sealed_at, open_date, envelope, created_at, welcome_estado, welcome_em,
-        open_estado, open_em, opened_em, revoked_at)
+        sealed_by, sealed_at, open_date, envelope, media_mime, media_envelope, titulo,
+        created_at, welcome_estado, welcome_em, open_estado, open_em, opened_em, revoked_at)
        VALUES (@id, @user_id, @token, @owner_email, @kind, @recipient, @recipient_email,
-        @sealed_by, @sealed_at, @open_date, @envelope, @created_at, @welcome_estado, @welcome_em,
-        @open_estado, @open_em, @opened_em, @revoked_at)`,
+        @sealed_by, @sealed_at, @open_date, @envelope, @media_mime, @media_envelope, @titulo,
+        @created_at, @welcome_estado, @welcome_em, @open_estado, @open_em, @opened_em, @revoked_at)`,
     )
     .run(row);
 
@@ -92,6 +112,7 @@ export async function criar(ctx) {
     autor: row.sealed_by || 'Alguém que gosta de ti',
     palavraPasse: password,
     openDate,
+    video: Boolean(row.media_mime),
   });
   const envio = await tentarEnviar(ctx, { to: row.recipient_email, ...mensagem });
   if (envio.sent) {
@@ -210,12 +231,39 @@ export function publica(ctx) {
     openDate: row.open_date,
     ready: aberta,
     opened: Boolean(row.opened_em),
+    comVideo: Boolean(row.media_mime),
+    titulo: row.titulo || '',
   };
   if (aberta) {
     corpo.aad = bindingDaRow(row);
     corpo.envelope = JSON.parse(row.envelope);
   }
   return { status: 200, body: corpo };
+}
+
+/**
+ * GET /api/v1/public/seals/:token/media — a cifra do vídeo, só depois da data.
+ * O que sai é o envelope cifrado: sem a palavra-passe não se vê nada.
+ */
+export function midia(ctx) {
+  const token = String(ctx.params.token || '');
+  if (!TOKEN_OK.test(token)) throw errors.notFound();
+  const row = ctx.db.prepare('SELECT * FROM seals WHERE token = ?').get(token);
+  if (!row) throw errors.notFound('Este envelope não existe.');
+  if (row.revoked_at) throw errors.gone('Quem escreveu retirou este envelope.');
+  if (!row.media_envelope) throw errors.notFound('Este envelope não tem vídeo.');
+  if (hoje() < row.open_date) {
+    throw errors.forbidden('Este envelope ainda não abre.');
+  }
+  return {
+    status: 200,
+    body: {
+      mimeType: row.media_mime,
+      titulo: row.titulo || '',
+      aad: bindingDaRow(row),
+      envelope: JSON.parse(row.media_envelope),
+    },
+  };
 }
 
 /** O destinatário abriu a carta (o servidor não sabe se a palavra-passe estava certa). */

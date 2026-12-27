@@ -134,7 +134,28 @@ const paragrafos = (texto) =>
     .filter(Boolean)
     .map((bloco) => el('p', {}, bloco));
 
-function mostrarCarta(texto, meta) {
+/** A cifra do vídeo, aberta neste browser com a mesma palavra-passe. */
+async function abrirVideo(meta, palavraPasse) {
+  const dados = await pedir(`/public/seals/${encodeURIComponent(token)}/media`);
+  const chave = await chaveDa(dados.envelope, palavraPasse);
+  let claro;
+  try {
+    claro = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: fromBase64(dados.envelope.iv),
+        additionalData: new TextEncoder().encode(`${dados.aad}|video`),
+      },
+      chave,
+      fromBase64(dados.envelope.ct),
+    );
+  } catch {
+    throw new Error('Esta palavra-passe não abre o vídeo.');
+  }
+  return new Blob([claro], { type: dados.mimeType || 'video/webm' });
+}
+
+function mostrarCarta(texto, meta, palavraPasse) {
   const folha = el(
     'section.carta-aberta',
     {},
@@ -151,13 +172,46 @@ function mostrarCarta(texto, meta) {
     { type: 'button', onclick: () => window.print() },
     'Imprimir',
   );
+  const zonaVideo = el('div.zona-video');
   estado.replaceChildren(
-    el('h1', {}, `Uma carta de ${meta.sealedBy || 'alguém que te quer bem'}`),
+    el(
+      'h1',
+      {},
+      meta.comVideo
+        ? `Um vídeo de ${meta.sealedBy || 'alguém que te quer bem'}`
+        : `Uma carta de ${meta.sealedBy || 'alguém que te quer bem'}`,
+    ),
+    zonaVideo,
     folha,
     el('div.acoes', {}, imprimir),
   );
   folha.setAttribute('tabindex', '-1');
   folha.focus();
+  if (meta.comVideo) {
+    abrirVideo(meta, palavraPasse)
+      .then((blob) => {
+        const video = el('video.video-carta', { controls: true, playsinline: true });
+        video.src = URL.createObjectURL(blob);
+        zonaVideo.replaceChildren(
+          meta.titulo ? el('p.titulo-video', {}, meta.titulo) : null,
+          video,
+          el(
+            'p.dica',
+            {},
+            'O vídeo foi aberto neste dispositivo. Não é carregado para lado nenhum.',
+          ),
+        );
+      })
+      .catch(() => {
+        zonaVideo.replaceChildren(
+          el(
+            'p.aviso',
+            {},
+            'O vídeo deste envelope não abriu neste browser. Tenta no Chrome ou no Safari atualizados.',
+          ),
+        );
+      });
+  }
 }
 
 function formularioDaPalavraPasse(meta) {
@@ -182,12 +236,12 @@ function formularioDaPalavraPasse(meta) {
           pedir(`/public/seals/${encodeURIComponent(token)}/opened`, { method: 'POST' }).catch(
             () => {},
           );
-          mostrarCarta(texto, meta);
+          mostrarCarta(texto, meta, campo.value);
         } catch (e) {
           erro.textContent =
-            e && e.message === 'Esta palavra-passe não abre a carta.'
-              ? 'Esta palavra-passe não abre a carta. Verifica o primeiro email que recebeste.'
-              : 'Não consegui abrir a carta neste browser.';
+            e && /não abre (a carta|o vídeo)/.test(e.message || '')
+              ? 'Esta palavra-passe não abre o envelope. Verifica o primeiro email que recebeste.'
+              : 'Não consegui abrir o envelope neste browser.';
           campo.select();
         } finally {
           entrar.disabled = false;
@@ -205,7 +259,11 @@ function formularioDaPalavraPasse(meta) {
     entrar,
   );
   estado.replaceChildren(
-    el('h1', {}, `Uma carta para ti, de ${meta.sealedBy || 'alguém que te quer bem'}`),
+    el(
+      'h1',
+      {},
+      `${meta.comVideo ? 'Um vídeo' : 'Uma carta'} para ti, de ${meta.sealedBy || 'alguém que te quer bem'}`,
+    ),
     el(
       'p',
       {},

@@ -23,6 +23,7 @@ import { render as ethicalWill } from './features/ethical-will.js';
 import { render as colaboracao } from './features/colaboracao.js';
 import { render as audio } from './features/audio.js';
 import { render as vidaDigital } from './features/vida-digital.js';
+import { render as videos } from './features/videos.js';
 import { render as importar } from './features/importar.js';
 import { render as estudio } from './features/estudio.js';
 import { render as licenca } from './features/licenca.js';
@@ -44,6 +45,7 @@ const views = {
   colaboracao,
   audio,
   'vida-digital': vidaDigital,
+  videos,
   importar,
   estudio,
   licenca,

@@ -176,3 +176,21 @@ body {
     padding: 0;
   }
 }
+
+/* Vídeo dentro de um envelope (§26.4). */
+.zona-video:empty {
+  display: none;
+}
+.video-carta {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto 1rem;
+  border-radius: 8px;
+  background: #000;
+}
+.titulo-video {
+  text-align: center;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}

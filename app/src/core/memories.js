@@ -50,7 +50,7 @@ export function createMemory(input, now = new Date()) {
     // Sem dia não há data exata possível: a marca de estimativa é sempre verdadeira.
     memory.happenedEstimated = Boolean(input.happenedEstimated) || precision !== 'dia';
   }
-  ['question', 'source', 'collaboratorId'].forEach((key) => {
+  ['question', 'source', 'collaboratorId', 'videoId'].forEach((key) => {
     if (input[key]) memory[key] = input[key];
   });
   return memory;

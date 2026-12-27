@@ -346,6 +346,10 @@ export function applySchema(db, { defaultPackages = true } = {}) {
   addColumnIfMissing(db, 'licenses', 'ciclo', "TEXT NOT NULL DEFAULT 'anual'");
   // Livro do zero (§25): o formulário editorial do autor fica guardado com o livro.
   addColumnIfMissing(db, 'books', 'briefing_json', "TEXT NOT NULL DEFAULT ''");
+  // Vídeo selado (§26.4): a cifra do ficheiro acompanha a carta; o servidor nunca vê o vídeo.
+  addColumnIfMissing(db, 'seals', 'media_mime', "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, 'seals', 'media_envelope', "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, 'seals', 'titulo', "TEXT NOT NULL DEFAULT ''");
 
   if (defaultPackages) seedDefaultPackages(db);
   return db;

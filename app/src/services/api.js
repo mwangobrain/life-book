@@ -224,7 +224,8 @@ export function createApi({
 
     // Ethical Will por email (§19): o envelope cifrado vai ao servidor; a palavra-passe
     // viaja para o destinatário e não fica guardada.
-    sealCreate: (body) => authed('/seals', { method: 'POST', body, timeoutMs: 60000 }),
+    // Um vídeo selado leva a cifra (até ~14 MB): o tempo limite é maior.
+    sealCreate: (body) => authed('/seals', { method: 'POST', body, timeoutMs: 240000 }),
     seals: async () => (await authed('/seals')).seals,
     sealWelcome: (id, password) =>
       authed(`/seals/${encodeURIComponent(id)}/welcome`, {

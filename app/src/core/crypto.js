@@ -124,6 +124,32 @@ export async function sealText(text, password, aad = '', iterations = ITERATIONS
   };
 }
 
+/** Fecha um ficheiro (vídeo, imagem) num envelope, com o mesmo formato do texto. */
+export async function sealBytes(bytes, password, aad = '', iterations = ITERATIONS) {
+  const salt = randomBytes(16);
+  const key = await deriveKey(password, domainSalt(DOMAIN.envelope, salt), iterations);
+  const { iv, ct } = await encryptWithKey(key, bytes, aad);
+  return {
+    v: 1,
+    alg: 'PBKDF2-SHA256/AES-256-GCM',
+    iterations,
+    salt: toBase64(salt),
+    iv: toBase64(iv),
+    ct: toBase64(ct),
+  };
+}
+
+/** Abre um envelope de bytes, ou lança WrongPasswordError. */
+export async function openBytes(envelope, password, aad = '') {
+  const { v, iterations } = envelope || {};
+  if (v !== 1 || !Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) {
+    throw new Error('Formato de envelope desconhecido.');
+  }
+  const salt = domainSalt(DOMAIN.envelope, fromBase64(envelope.salt));
+  const key = await deriveKey(password, salt, iterations);
+  return decryptWithKey(key, fromBase64(envelope.iv), fromBase64(envelope.ct), aad);
+}
+
 /** Abre um envelope, ou lança WrongPasswordError. */
 export async function openText(envelope, password, aad = '') {
   const { v, iterations } = envelope || {};

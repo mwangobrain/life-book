@@ -3,8 +3,8 @@ import { errors } from '../errors.js';
 import { requireUser } from './auth.js';
 import { MIME_ACEITES } from '../voz/index.js';
 
-/** Base64 sem espaços, sem o prefixo `data:` que o browser põe nos ficheiros. */
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+/** O base64 é validado por um ciclo: um regex sobre 16 MB rebenta a pilha. */
+import { ehBase64 } from '../base64.js';
 
 /** Bytes que o base64 representa (o padding não conta). */
 function bytesDeBase64(texto) {
@@ -39,7 +39,7 @@ export async function transcribe(ctx) {
   if (!audio) {
     throw errors.validationError('Falta o áudio.', { audio: 'Envia o áudio em base64.' });
   }
-  if (!BASE64.test(audio)) {
+  if (!ehBase64(audio)) {
     throw errors.validationError('O áudio não está em base64.', { audio: 'Base64 inválido.' });
   }
   if (bytesDeBase64(audio) > ctx.config.transcribeMaxBytes) {

@@ -303,7 +303,7 @@ export function createApp({
       'POST',
       '/api/v1/seals',
       sealRoutes.criar,
-      { auth: 'user', rate: 'sealCreate', maxBodyBytes: 2 * 1024 * 1024 },
+      { auth: 'user', rate: 'sealCreate', maxBodyBytes: 22 * 1024 * 1024 },
     ],
     ['GET', '/api/v1/seals', sealRoutes.listar, { auth: 'user' }],
     [
@@ -314,6 +314,7 @@ export function createApp({
     ],
     ['DELETE', '/api/v1/seals/:id', sealRoutes.retirar, { auth: 'user' }],
     ['GET', '/api/v1/public/seals/:token', sealRoutes.publica, { rate: 'sealPublic' }],
+    ['GET', '/api/v1/public/seals/:token/media', sealRoutes.midia, { rate: 'sealPublic' }],
     ['POST', '/api/v1/public/seals/:token/opened', sealRoutes.marcarAberta, { rate: 'sealPublic' }],
     ['POST', '/api/v1/admin/seals/deliver', sealRoutes.entregarAgora, { auth: 'admin' }],
   ];

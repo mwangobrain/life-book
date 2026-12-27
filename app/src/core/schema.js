@@ -32,6 +32,7 @@ export const COLLECTIONS = Object.freeze([
   'vidaFindings',
   'conversas',
   'rascunhos',
+  'videos',
   'conflicts',
 ]);
 
@@ -82,6 +83,20 @@ const RECORDS = {
     zodiacEnabled: bool,
     createdAt: str,
   }),
+  // Video-memórias (§26): o vídeo fica no dispositivo; aqui só os metadados e a ligação.
+  videos: shape({
+    ...base,
+    titulo: required,
+    data: str,
+    duracao: num,
+    mimeType: str,
+    blobId: id,
+    posterId: optionalId,
+    transcricao: str,
+    memoriaId: optionalId,
+    selado: bool,
+    criadoEm: str,
+  }),
   // Importação (§24): memórias que vieram de um ficheiro e esperam revisão do autor.
   // Não entram no livro, na linha do tempo nem na busca enquanto forem rascunho.
   rascunhos: shape({
@@ -131,6 +146,7 @@ const RECORDS = {
     source: str,
     collaboratorId: optionalId,
     imageId: optionalId,
+    videoId: optionalId,
   }),
   people: shape({
     ...base,
@@ -142,6 +158,10 @@ const RECORDS = {
     notes: str,
     inBook: bool,
     createdAt: str,
+    // Árvore das pessoas (§27): o grupo, de quem é filho e a fotografia do cartão.
+    grupo: oneOf(['familia', 'amigos', 'colegas', 'outros'], 'familia'),
+    parents: (v) => (v == null ? [] : list(id)(v).slice(0, 2)),
+    imageId: optionalId,
   }),
   bens: shape({
     ...base,
