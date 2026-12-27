@@ -842,47 +842,83 @@ export function render(ctx) {
     );
   }
 
-  function linhaLivro(book) {
+  /**
+   * A estante: cada livro é uma capa, como numa livraria. A cor vem da categoria e o
+   * resto é tipografia — o título manda, a coleção e o autor assinam em baixo. Sem
+   * imagens: uma capa que não depende de ficheiros e aparece igual em qualquer sítio.
+   */
+  const CAPAS = {
+    'memorias-netos': ['#1d3a5c', '#0f2237'],
+    'vida-profissional': ['#2f3437', '#191d1f'],
+    'diario-privado': ['#54283f', '#33172a'],
+    'vida-familiar': ['#9c4429', '#6d2c18'],
+    'cartas-futuro': ['#3a3568', '#221d45'],
+    'raizes-terra': ['#4c5a2c', '#2e3818'],
+    'valores-ensinamentos': ['#1e3a2e', '#102018'],
+    'cronologia-comentada': ['#6b2b2b', '#451717'],
+    'retratos-pessoas': ['#8a6f2c', '#5f4a18'],
+    'ficcao-inspirada': ['#1f4f4a', '#10302c'],
+    'viagens-lugares': ['#a9661f', '#754311'],
+    'album-ilustrado': ['#70395a', '#4a2139'],
+  };
+
+  const capaDe = (categoria) => CAPAS[categoria] || ['#3a3f44', '#212528'];
+
+  const NOME_DO_ESTADO = (estado) => ESTADOS_LIVRO[estado] || estado;
+
+  /** A capa em si: cor da categoria, coleção, título, autor e o estado como fita. */
+  function capaDoLivro(book, { abrir }) {
+    const [alto, baixo] = capaDe(book.categoria);
     return h(
-      'li.livro-guardado',
-      {},
+      'button.capa',
+      {
+        type: 'button',
+        // As cores vão por variáveis CSS: o h() escreve-as com setProperty.
+        style: { '--capa-alto': alto, '--capa-baixo': baixo },
+        onclick: abrir,
+        'aria-label': `Abrir o livro “${book.titulo}”`,
+        'data-estado': book.estado,
+      },
+      h('span.capa__colecao', {}, book.categoriaNome),
+      h('span.capa__titulo', {}, book.titulo),
       h(
-        'div',
+        'span.capa__pe',
         {},
-        h('h3', {}, book.titulo),
-        h(
-          'p.meta',
-          {},
-          h('span', {}, book.categoriaNome),
-          h(
-            'span.badge',
-            { 'data-estado': book.estado },
-            ESTADOS_LIVRO[book.estado] || book.estado,
-          ),
-          book.privado && h('span', {}, 'privado'),
-          h(
-            'span',
-            {},
-            `${book.capitulos.escritos} de ${book.capitulos.total} capítulos · ${book.capitulos.palavras} palavras`,
-          ),
-          book.criadoEm && h('span', {}, formatDateTime(book.criadoEm)),
-        ),
+        h('span.capa__autor', {}, perfil().fullName || 'O Livro Vivo'),
+        h('span.capa__marca', {}, book.privado ? 'Privado' : 'O Livro Vivo'),
+      ),
+    );
+  }
+
+  function linhaLivro(book) {
+    const abrir = async () => {
+      try {
+        await abrirLivro(book.id);
+      } catch (error) {
+        falha(error);
+      }
+    };
+    const escritos = book.capitulos ? book.capitulos.escritos : 0;
+    const total = book.capitulos ? book.capitulos.total : 0;
+    return h(
+      'li.estante-livro',
+      {},
+      capaDoLivro(book, { abrir }),
+      h('span.estante-livro__tabua', { 'aria-hidden': 'true' }),
+      h(
+        'p.estante-livro__meta',
+        {},
+        h('span.badge', { 'data-estado': book.estado }, NOME_DO_ESTADO(book.estado)),
+        h('span', {}, total ? `${escritos} de ${total} capítulos` : 'sem capítulos'),
       ),
       h(
-        'div.actions',
+        'div.estante-livro__acoes',
         {},
-        button(
-          'Abrir',
-          async () => {
-            try {
-              await abrirLivro(book.id);
-            } catch (error) {
-              falha(error);
-            }
-          },
-          { kind: 'quiet' },
-        ),
-        button('Apagar', () => apagar(book), { kind: 'danger' }),
+        button('Abrir', abrir, { kind: 'quiet' }),
+        button('Apagar', () => apagar(book), {
+          kind: 'danger',
+          'aria-label': `Apagar o livro “${book.titulo}”`,
+        }),
       ),
     );
   }
@@ -921,8 +957,8 @@ export function render(ctx) {
       estado === 'carregando' && h('p.meta', { role: 'status' }, 'A ler a biblioteca…'),
       estado === 'pronto' && [
         livros.length > 0 && [
-          h('h2', {}, 'Os meus livros'),
-          h('ul.records.livros', {}, livros.map(linhaLivro)),
+          h('h2', {}, 'Todos os livros'),
+          h('div.estante', {}, h('ul.estante__prateleira', {}, livros.map(linhaLivro))),
         ],
         h('h2', {}, 'Categorias'),
         h('ul.categorias', {}, categorias.map(cartaoCategoria)),

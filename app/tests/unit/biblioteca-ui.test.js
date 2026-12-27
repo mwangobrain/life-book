@@ -209,6 +209,26 @@ describe('Biblioteca: ecrã e assistente', () => {
     expect(api.books).toHaveBeenCalled();
   });
 
+  it('os livros aparecem como capas em estante, com a cor da categoria', async () => {
+    const api = apiFalsa();
+    const node = await montar(contexto({ api }));
+    expect(node.querySelector('h2').textContent).toBe('Todos os livros');
+    const estante = node.querySelector('.estante ul.estante__prateleira');
+    expect(estante).toBeTruthy();
+
+    const capa = estante.querySelector('button.capa');
+    expect(capa.textContent).toContain('Para os netos');
+    expect(capa.textContent).toContain('Memórias para os netos');
+    expect(capa.textContent).toContain('Ana Silva');
+    // A cor da capa vem da categoria, por variável CSS.
+    expect(capa.style.getPropertyValue('--capa-alto')).toBe('#1d3a5c');
+
+    // A capa abre o livro, como o botão «Abrir».
+    capa.click();
+    await esperar();
+    expect(api.bookOne).toHaveBeenCalledWith('bkv_1');
+  });
+
   it('o assistente escolhe público, extensão, fontes e etapas, e manda o material do acervo', async () => {
     const api = apiFalsa();
     const node = await montar(contexto({ api }));
