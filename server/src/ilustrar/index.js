@@ -1,6 +1,6 @@
 // Ilustração de uma memória (§20): o texto da memória é o prompt da imagem.
 // O Gemini desenha e devolve a imagem; o servidor não guarda nem o texto nem a imagem.
-import { errors } from '../errors.js';
+import { ApiError, errors } from '../errors.js';
 import { ProviderError, geminiImage } from '../vida/providers.js';
 
 export const MAX_PROMPT = 2000;
@@ -38,7 +38,14 @@ function mapaDeErro(error) {
     if (error.kind === 'timeout') {
       return errors.providerTimeout('A imagem demorou demasiado a ser feita. Tenta outra vez.');
     }
-    return errors.providerError('Não foi possível fazer a imagem agora. Tenta outra vez.');
+    return new ApiError(
+      502,
+      'provider_error',
+      'Não foi possível fazer a imagem agora. Tenta outra vez.',
+      // O estado HTTP do fornecedor fica no detalhe: sem ele, um modelo mal configurado
+      // é indistinguível de uma falha passageira.
+      { status: error.status || 0 },
+    );
   }
   return error;
 }

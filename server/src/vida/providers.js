@@ -199,12 +199,11 @@ export async function geminiImage({
 }) {
   if (!apiKey) throw new ProviderError('missing_key', 0, 'Falta a chave do Gemini.');
   const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`;
+  // Sem `responseModalities`: os modelos de imagem devolvem a imagem por omissão e
+  // alguns recusam um pedido que peça só imagem. Procuramos a parte certa na resposta.
   const data = await fetchJson(url, {
     headers: { 'x-goog-api-key': apiKey },
-    body: {
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseModalities: ['IMAGE'] },
-    },
+    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] },
     timeoutMs,
     fetchFn,
   });
