@@ -1613,7 +1613,7 @@ Três rotas, todas com Bearer de utilizador. **Nenhuma guarda o conteúdo**: o q
 - Resposta `200`: `{ "memorias": [ { "titulo", "etapa", "narrativa", "ano", "mes", "dia", "pessoas", "lugar", "bens", "emocoes", "nota" } ], "truncado", "limite" }` — até 12 memórias por pedido.
 - O modelo é instruído a usar as palavras do autor, a não inventar cenas, nomes nem datas, a marcar no `nota` o que ficou incerto, e a respeitar as etapas e emoções conhecidas. O servidor volta a validar: etapa desconhecida cai em «adulto», emoções fora da lista saem, anos fora de 1800–2099 ficam vazios, títulos cortados a 120 e narrativas a 6000 caracteres. Memórias repetidas (mesmo título e mesmo início) saem.
 - Sem memórias utilizáveis → `502 provider_error` com uma frase que diz o que fazer. Sem chave → `503 import_unavailable`.
-- Gasta a quota `importacoes` do mês (10 / 60 / 200 em Essencial / Família / Arquivo; licenças antigas sem a chave ficam sem limite).
+- Gasta a quota `importacoes` do mês (20 / 100 / 300 em Essencial / Família / Arquivo; licenças antigas sem a chave ficam sem limite).
 
 ### 24.4 Cliente
 
