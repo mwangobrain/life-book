@@ -81,7 +81,7 @@ export function loadConfig(env = process.env) {
     collabMaxFileBytes: intOr(env.COLLAB_MAX_FILE_BYTES, 5 * 1024 * 1024),
 
     // Ilustração de memórias (§20): o texto é o prompt e o Gemini devolve a imagem.
-    geminiImageModel: env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image',
+    geminiImageModel: env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image-preview',
     illustrateGeminiTimeoutMs: intOr(env.ILLUSTRATE_GEMINI_TIMEOUT_MS, 60000),
 
     // Ethical Will por email (§19): verificação das cartas vencidas de quanto em quanto tempo.
