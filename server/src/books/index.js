@@ -59,6 +59,53 @@ function lista(valor, campos) {
 }
 
 /**
+ * Formulário editorial do livro do zero (§25): o que o autor quer escrever, para quem,
+ * com que tom, o que entra e o que fica de fora. Vai no prompt do índice e dos capítulos.
+ */
+export const TONS = Object.freeze([
+  { id: 'afetuoso', nome: 'Afetuoso, como quem conta a um filho' },
+  { id: 'sobrio', nome: 'Sóbrio e direto' },
+  { id: 'cientifico', nome: 'Rigoroso, com datas e fontes' },
+  { id: 'conversado', nome: 'Conversado, com a voz do dia a dia' },
+  { id: 'literario', nome: 'Literário, com cuidado na frase' },
+]);
+export const BRIEFING_MAX = 2000;
+
+/** Limpa o briefing. Devolve `null` quando não há nada de útil. */
+export function normalizarBriefing(valor) {
+  const origem = valor && typeof valor === 'object' ? valor : {};
+  const tom = TONS.some((t) => t.id === origem.tom) ? origem.tom : 'afetuoso';
+  const limpo = {
+    tema: texto(origem.tema, BRIEFING_MAX),
+    publico: texto(origem.publico, 160),
+    tom,
+    formato: texto(origem.formato, 160),
+    incluir: texto(origem.incluir, BRIEFING_MAX),
+    excluir: texto(origem.excluir, BRIEFING_MAX),
+    nomes: texto(origem.nomes, 800),
+  };
+  const algum = Object.entries(limpo).some(([chave, valor]) => valor && !(chave === 'tom' && valor === 'afetuoso'));
+  return algum ? limpo : null;
+}
+
+/** O briefing em linhas de prompt. */
+function linhasDoBriefing(briefing) {
+  if (!briefing) return [];
+  const tom = TONS.find((t) => t.id === briefing.tom);
+  return [
+    'Briefing do autor para este livro:',
+    briefing.tema ? `- Sobre o que é: ${briefing.tema}` : '',
+    briefing.publico ? `- Para quem: ${briefing.publico}` : '',
+    tom ? `- Tom: ${tom.nome}` : '',
+    briefing.formato ? `- Formato que quer: ${briefing.formato}` : '',
+    briefing.incluir ? `- Temas e coisas que têm de entrar: ${briefing.incluir}` : '',
+    briefing.excluir ? `- O que não quer, ou não pode entrar: ${briefing.excluir}` : '',
+    briefing.nomes ? `- Nomes e pessoas a respeitar (escreve-os assim): ${briefing.nomes}` : '',
+    'O briefing manda sobre o material: se ele pedir algo que o material não tem, deixa o capítulo dizer o que falta em vez de inventar.',
+  ].filter(Boolean);
+}
+
+/**
  * Material escolhido pelo cliente, já sem o que não interessa ao prompt.
  * O material vem do acervo que está no dispositivo: nunca é gravado no servidor.
  */
@@ -156,7 +203,32 @@ function contextoDoMaterial(material, limite = 6000) {
     : material.texto;
 }
 
-function promptIndice({ categoria, titulo, publico, paginas, capitulos, material, fonteNomes }) {
+function promptIndicePersonalizado({ briefing, titulo, publico, paginas, capitulos, material, fonteNomes }) {
+  return [
+    'És o editor de um livro pessoal que o autor vai escrever com a tua ajuda.',
+    `O autor quer chamar-lhe "${titulo}" e quer cerca de ${paginas} páginas.`,
+    ...linhasDoBriefing(briefing),
+    `Público do livro: ${publico || (briefing && briefing.publico) || 'quem o autor escolher'}.`,
+    `Propõe exatamente ${capitulos} capítulos que cumpram o briefing e tenham uma ordem que se leia de seguida.`,
+    'Cada capítulo precisa de um título curto (até 70 caracteres) e de um resumo de 1 a 2 frases a dizer o que ali entra.',
+    'Não inventes acontecimentos, pessoas nem datas: o índice descreve o que há de ser escrito, não factos.',
+    material.itens
+      ? `O autor deu também material de ${fonteNomes.join(', ')} (no fim); usa-o para dar títulos concretos quando servir ao briefing.`
+      : 'Não há material escolhido: propõe o índice a partir do briefing, que o autor preencherá com as memórias.',
+    'Regras:',
+    '- Devolve apenas JSON com esta forma:',
+    '{"capitulos":[{"titulo":"...","resumo":"..."}]}',
+    material.itens ? 'Material:' : '',
+    material.itens ? contextoDoMaterial(material) : '',
+  ]
+    .filter((linha) => linha !== '')
+    .join('\n');
+}
+
+function promptIndice({ categoria, titulo, publico, paginas, capitulos, material, fonteNomes, briefing }) {
+  if (briefing) {
+    return promptIndicePersonalizado({ briefing, titulo, publico, paginas, capitulos, material, fonteNomes });
+  }
   return [
     `És o editor de um livro de memórias pessoal, da categoria "${categoria.nome}".`,
     categoria.tom,
@@ -209,10 +281,12 @@ function promptCapitulo({
   excerto,
   anterior,
   fonteNomes,
+  briefing,
 }) {
   return [
     `És o escritor de um livro de memórias pessoal, da categoria "${categoria.nome}".`,
     categoria.tom,
+    ...linhasDoBriefing(briefing),
     `Livro: "${livro.titulo}". Público: ${livro.publico}.`,
     `Escreves o capítulo ${numero} de ${total}: "${capitulo.titulo}".`,
     capitulo.resumo ? `O que este capítulo deve conter: ${capitulo.resumo}.` : '',
@@ -249,11 +323,13 @@ function promptMelhoria({
   rascunho,
   base,
   fonteNomes,
+  briefing,
 }) {
   const partida = rascunho || base;
   return [
     `És o editor de um livro de memórias pessoal, da categoria "${categoria.nome}".`,
     categoria.tom,
+    ...linhasDoBriefing(briefing),
     `Livro: "${livro.titulo}". Público: ${livro.publico}.`,
     `Reescreves o capítulo ${numero} de ${total}: "${capitulo.titulo}".`,
     capitulo.resumo ? `O que este capítulo deve conter: ${capitulo.resumo}.` : '',
@@ -357,6 +433,7 @@ export function createBooksService({ config, providers = {} }) {
       capitulos,
       material,
       fonteNomes: nomesDasFontes(input.fontes),
+      briefing: input.briefing || null,
     });
     try {
       const raw = await gemini(prompt);
@@ -387,6 +464,7 @@ export function createBooksService({ config, providers = {} }) {
       excerto,
       anterior: texto(input.anterior, 600),
       fonteNomes: nomesDasFontes(input.fontes),
+      briefing: input.briefing || null,
     });
     try {
       const raw = await gemini(prompt);
@@ -420,6 +498,7 @@ export function createBooksService({ config, providers = {} }) {
       rascunho: String(input.rascunho || '').trim().slice(0, maxPalavras * 12),
       base: String(input.base || '').trim().slice(0, maxPalavras * 12),
       fonteNomes: nomesDasFontes(input.fontes),
+      briefing: input.briefing || null,
     });
     try {
       const raw = await gemini(prompt);
@@ -432,3 +511,104 @@ export function createBooksService({ config, providers = {} }) {
   return { missingKeys, outline, chapter, melhorar };
 }
 export { ProviderError };
+
+/**
+ * Divide um livro já escrito em capítulos, sem IA (§25.3).
+ *
+ * Primeiro procura títulos de capítulo («Capítulo 3», «PARTE II», «# Título», uma linha
+ * curta em maiúsculas seguida de espaço). Se não houver, corta em partes de ~1800
+ * palavras que acabam num parágrafo. Nada é reescrito: o texto do autor fica igual.
+ *
+ * @param {string} textoLivro
+ * @param {{maxCapitulos?: number, palavrasPorParte?: number}} [opcoes]
+ * @returns {{titulo: string, texto: string, palavras: number}[]}
+ */
+export function dividirEmCapitulos(textoLivro, { maxCapitulos = MAX_CAPITULOS, palavrasPorParte = 1800 } = {}) {
+  const bruto = String(textoLivro || '').replace(/\r\n?/g, '\n');
+  const linhas = bruto.split('\n');
+  const ehTitulo = (linha) => {
+    const limpa = linha.trim();
+    if (!limpa || limpa.length > 90) return false;
+    if (/^#{1,3}\s+\S/.test(limpa)) return true;
+    if (/^(cap[íi]tulo|parte|sec[çc][ãa]o|livro)\s+([0-9]+|[ivxlcdm]+)\b/i.test(limpa)) return true;
+    // Linha curta em maiúsculas, sem ponto final: «A CASA DE ADOBE».
+    if (limpa.length <= 70 && !/[.!?:;,]$/.test(limpa)) {
+      const letras = limpa.replace(/[^\p{L}]/gu, '');
+      if (letras.length >= 4 && letras === letras.toLocaleUpperCase('pt')) return true;
+    }
+    return false;
+  };
+
+  const capitulos = [];
+  let titulo = '';
+  let corpo = [];
+  // «Capítulo 3» sozinho não é título: o leitor já numera, e repetir dava «3. Capítulo 3».
+  const limparTitulo = (valor) => {
+    const limpo = texto(valor, 120);
+    if (/^(cap[íi]tulo|parte|sec[çc][ãa]o|livro)\s+([0-9]+|[ivxlcdm]+)$/i.test(limpo)) return '';
+    return limpo;
+  };
+  const fechar = () => {
+    const textoCap = corpo.join('\n').trim();
+    if (!textoCap) return;
+    capitulos.push({
+      titulo: limparTitulo(titulo),
+      texto: textoCap,
+      palavras: contarPalavras(textoCap),
+    });
+  };
+  for (const linha of linhas) {
+    if (ehTitulo(linha)) {
+      fechar();
+      titulo = linha.trim().replace(/^#{1,3}\s+/, '').replace(/[*_]/g, '').trim();
+      corpo = [];
+      continue;
+    }
+    corpo.push(linha);
+  }
+  fechar();
+
+  // Sem títulos: junta os parágrafos em partes do tamanho de um capítulo.
+  if (capitulos.length < 2) {
+    const paragrafos = bruto
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (!paragrafos.length) return [];
+    const partes = [];
+    let atual = [];
+    let palavras = 0;
+    for (const paragrafo of paragrafos) {
+      const conta = contarPalavras(paragrafo);
+      if (palavras && palavras + conta > palavrasPorParte) {
+        partes.push(atual.join('\n\n'));
+        atual = [];
+        palavras = 0;
+      }
+      atual.push(paragrafo);
+      palavras += conta;
+    }
+    if (atual.length) partes.push(atual.join('\n\n'));
+    return partes.slice(0, maxCapitulos).map((textoParte, i) => ({
+      titulo: `Parte ${i + 1}`,
+      texto: textoParte,
+      palavras: contarPalavras(textoParte),
+    }));
+  }
+
+  // Capítulos a mais: junta o que passa do limite no último.
+  if (capitulos.length > maxCapitulos) {
+    const dentro = capitulos.slice(0, maxCapitulos - 1);
+    const resto = capitulos.slice(maxCapitulos - 1);
+    const juntos = resto.map((c) => `${c.titulo}\n\n${c.texto}`).join('\n\n');
+    return [
+      ...dentro,
+      {
+        titulo: texto(resto[0].titulo, 120) || 'Continuação',
+        texto: juntos,
+        palavras: contarPalavras(juntos),
+      },
+    ];
+  }
+  return capitulos;
+}

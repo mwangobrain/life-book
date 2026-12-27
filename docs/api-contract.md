@@ -547,7 +547,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000). Perguntas de seguimento (§21): `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30000; usa as chaves do §12). Pergunta da semana (§23): `DIGEST_CHECK_MINUTES` (30; usa o SMTP do §15 e `APP_PUBLIC_URL` no link do email). Importação (§24): `IMPORT_GEMINI_TIMEOUT_MS` (60000), `IMPORT_MAX_FILE_BYTES` (12 MiB).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000). Perguntas de seguimento (§21): `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30000; usa as chaves do §12). Pergunta da semana (§23): `DIGEST_CHECK_MINUTES` (30; usa o SMTP do §15 e `APP_PUBLIC_URL` no link do email). Importação (§24): `IMPORT_GEMINI_TIMEOUT_MS` (60000), `IMPORT_MAX_FILE_BYTES` (12 MiB). Livro já escrito (§25): `BOOK_IMPORT_MAX_CHARS` (400000).
 
 ---
 
@@ -1621,4 +1621,54 @@ Rota **Importar** (`#importar`, grupo Arquivo), em três passos: trazer o conte�
 
 ---
 
-*Este contrato (versão 2.4) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+---
+
+## 25. Biblioteca: livro do zero e livros já escritos
+
+### 25.1 Livro do zero — `POST /api/v1/books` com `categoria: "personalizado"`
+
+Fora das doze categorias, o autor preenche um **formulário editorial** e a IA propõe o índice a partir dele:
+
+```json
+{
+  "categoria": "personalizado",
+  "titulo": "Cartas que nunca enviei",
+  "publico": "A minha família",
+  "paginas": 40,
+  "fontes": ["memorias", "pessoas"],
+  "etapas": [],
+  "briefing": {
+    "tema": "Cartas a pessoas que já morreram.",
+    "publico": "A minha família",
+    "tom": "literario",
+    "formato": "cartas seguidas de uma nota",
+    "incluir": "A minha mãe e a minha irmã.",
+    "excluir": "Nada do trabalho.",
+    "nomes": "Amélia (mãe), Kiala (irmã)"
+  }
+}
+```
+
+- `briefing.tema` é obrigatório (o servidor recusa com `422` sem ele) e o restante é opcional; os campos são cortados a 2000 caracteres (nomes a 800) e `tom` é um de `afetuoso`, `sobrio`, `cientifico`, `conversado`, `literario` — outro valor cai em `afetuoso`.
+- O briefing fica guardado com o livro (`books.briefing_json`) e entra em **todos** os prompts: índice, capítulo e «Melhorar». `POST /books/:id/outline` passou a lê-lo do livro, por isso o cliente não o reenvia.
+- `GET /books/categories` continua a devolver **doze** categorias: `personalizado` e `importado` são categorias de sistema e não aparecem como capas.
+
+### 25.2 Livro trazido — `POST /api/v1/books/import`
+
+```json
+{ "titulo": "A minha vida", "texto": "Capítulo 1\n\nA casa era de adobe…" }
+```
+
+- `texto`: 200 a `BOOK_IMPORT_MAX_CHARS` (400 000) caracteres. O cliente lê TXT/Markdown localmente e PDF/DOCX pelo §24.1.
+- O servidor divide o texto em capítulos **sem IA**: procura títulos (`Capítulo 3`, `PARTE II`, `# Título`, linhas curtas em maiúsculas) e, se não houver, corta em partes de ~1800 palavras. Um título que seja só «Capítulo 3» fica vazio, para o leitor não escrever «3. Capítulo 3».
+- Limites: 25 capítulos (o resto junta-se no último) e 50 livros por utilizador.
+- O livro entra com `categoria: "importado"`, `estado: "aprovado"` e os capítulos a `revisto` — é texto do autor, não é escrito nem reescrito pela casa: no ecrã do capítulo não aparecem «Gerar», «Regenerar» nem «Melhorar». Exporta-se em PDF/ePub (§22), imprime-se e partilha-se no Livro Web como qualquer outro.
+- Erros: `422 validation_error` (título, texto curto, texto grande, sem texto legível), `401` sem sessão. Limite de 10 por hora (`bookImport`).
+
+### 25.3 Cliente
+
+Na **Biblioteca**, dois botões acima da estante: **Criar um livro do zero** (formulário: título, sobre o que é, para quem, tom, formato, o que entra, o que fica de fora, nomes, extensão, fontes do acervo e etapas) e **Trazer um livro já escrito** (título + ficheiro). O primeiro cria o livro e pede o índice com o briefing; o segundo lê o ficheiro, entrega o texto e volta à estante com o livro novo aberto para leitura.
+
+---
+
+*Este contrato (versão 2.5) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

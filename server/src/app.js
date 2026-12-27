@@ -205,6 +205,13 @@ export function createApp({
     ['GET', '/api/v1/books/categories', bookIaRoutes.listCategories, { rate: 'publicRead' }],
     ['GET', '/api/v1/books', bookIaRoutes.listBooks, { auth: 'user' }],
     ['POST', '/api/v1/books', bookIaRoutes.createBook, { auth: 'user' }],
+    // Um livro já escrito entra na biblioteca sem passar pela IA (§25.3).
+    [
+      'POST',
+      '/api/v1/books/import',
+      bookIaRoutes.importBook,
+      { auth: 'user', rate: 'bookImport', maxBodyBytes: importBodyBytes },
+    ],
     ['GET', '/api/v1/books/:id', bookIaRoutes.getBook, { auth: 'user' }],
     ['PATCH', '/api/v1/books/:id', bookIaRoutes.patchBook, { auth: 'user' }],
     ['DELETE', '/api/v1/books/:id', bookIaRoutes.deleteBook, { auth: 'user' }],

@@ -50,6 +50,15 @@ const isOnline = () => navigator.onLine !== false;
 
 const PAGINAS = [20, 40, 60, 100, 150, 200, 300];
 
+/** Tons do livro do zero (§25). Os mesmos ids do servidor. */
+const TONS = [
+  ['afetuoso', 'Afetuoso, como quem conta a um filho'],
+  ['sobrio', 'Sóbrio e direto'],
+  ['cientifico', 'Rigoroso, com datas e fontes'],
+  ['conversado', 'Conversado, com a voz do dia a dia'],
+  ['literario', 'Literário, com cuidado na frase'],
+];
+
 /** Mensagem para o leitor a partir do erro da API. */
 function explicar(error) {
   if (error instanceof ApiError) {
@@ -1036,6 +1045,26 @@ export function render(ctx) {
         ),
       estado === 'carregando' && h('p.meta', { role: 'status' }, 'A ler a biblioteca…'),
       estado === 'pronto' && [
+        h(
+          'div.actions.biblioteca-extra',
+          {},
+          button(
+            'Criar um livro do zero',
+            () => {
+              tela = { nome: 'do-zero' };
+              pintar();
+            },
+            { kind: 'primary' },
+          ),
+          button(
+            'Trazer um livro já escrito',
+            () => {
+              tela = { nome: 'trazer' };
+              pintar();
+            },
+            { kind: 'quiet' },
+          ),
+        ),
         livros.length > 0 && [
           h('h2', {}, 'Todos os livros'),
           h('div.estante', {}, h('ul.estante__prateleira', {}, livros.map(linhaLivro))),
@@ -1052,6 +1081,238 @@ export function render(ctx) {
           h('ul.estante__prateleira', {}, categorias.map(capaCategoria)),
         ),
       ],
+    ];
+  }
+
+  /** Livro do zero (§25): o formulário editorial manda no índice e nos capítulos. */
+  function blocoDoZero() {
+    const formulario = form(
+      async (values) => {
+        const fontes = values.fontes || [];
+        const etapas = values.etapas || [];
+        try {
+          ocupado = 'A criar o livro e a propor o índice a partir do teu formulário…';
+          pintar();
+          const criado = await api().createBook({
+            categoria: 'personalizado',
+            titulo: String(values.titulo || '').trim(),
+            publico: String(values.publico || '').trim(),
+            paginas: Number(values.paginas),
+            fontes,
+            etapas,
+            briefing: {
+              tema: String(values.tema || '').trim(),
+              publico: String(values.publico || '').trim(),
+              tom: values.tom,
+              formato: String(values.formato || '').trim(),
+              incluir: String(values.incluir || '').trim(),
+              excluir: String(values.excluir || '').trim(),
+              nomes: String(values.nomes || '').trim(),
+            },
+          });
+          const material = materialDoAcervo(ctx.repo, { fontes, etapas });
+          const dados = await api().booksOutline(criado.book.id, { material });
+          livro = dados.book;
+          capitulos = dados.chapters;
+          indicePrivado = [];
+          aberto = null;
+          album = albumVazio();
+          tela = { nome: 'livro' };
+          toast('Índice pronto. Revê os capítulos e escreve-os um a um.');
+        } catch (error) {
+          throw new Error(explicar(error));
+        } finally {
+          ocupado = '';
+          pintar();
+        }
+      },
+      { class: 'sheet', submit: 'Criar o livro e propor o índice', multi: ['fontes', 'etapas'] },
+      field('Título do livro', {
+        name: 'titulo',
+        value: '',
+        required: true,
+        maxlength: 120,
+        hint: 'Podes mudá-lo depois.',
+      }),
+      field('Sobre o que é', {
+        name: 'tema',
+        as: 'textarea',
+        rows: 5,
+        required: true,
+        maxlength: 2000,
+        hint: 'O que este livro conta, em duas ou três frases. É a partir daqui que a IA propõe os temas.',
+      }),
+      h(
+        'div.columns',
+        {},
+        field('Para quem', {
+          name: 'publico',
+          value: '',
+          required: true,
+          maxlength: 120,
+          hint: 'Ex.: os meus filhos, os colegas de profissão, eu daqui a dez anos.',
+        }),
+        field('Tom', {
+          name: 'tom',
+          as: 'select',
+          options: TONS,
+          value: 'afetuoso',
+        }),
+      ),
+      field('Formato que tem em mente', {
+        name: 'formato',
+        value: '',
+        maxlength: 160,
+        hint: 'Opcional: memórias seguidas, cartas, ensaio, guia prático, contos…',
+      }),
+      field('Temas e coisas que têm de entrar', {
+        name: 'incluir',
+        as: 'textarea',
+        rows: 4,
+        maxlength: 2000,
+        hint: 'Opcional: nomes, lugares, episódios, perguntas que queres responder.',
+      }),
+      field('O que não quer, ou não pode entrar', {
+        name: 'excluir',
+        as: 'textarea',
+        rows: 3,
+        maxlength: 2000,
+        hint: 'Opcional: assuntos a evitar, pessoas a não nomear.',
+      }),
+      field('Nomes e pessoas a respeitar', {
+        name: 'nomes',
+        maxlength: 800,
+        hint: 'Opcional: como se escrevem os nomes, para não saírem trocados.',
+      }),
+      field('Extensão', {
+        as: 'select',
+        name: 'paginas',
+        options: PAGINAS.map((p) => [
+          String(p),
+          `${p} páginas — cerca de ${capitulosParaPaginas(p)} capítulos`,
+        ]),
+        value: '40',
+      }),
+      choices('Que material do acervo pode servir de base', {
+        name: 'fontes',
+        type: 'checkbox',
+        options: [
+          ['memorias', 'Memórias'],
+          ['pessoas', 'Pessoas'],
+          ['bens', 'Bens'],
+          ['vida', 'Vida Digital'],
+        ],
+        selected: ['memorias', 'pessoas'],
+      }),
+      choices('Memórias de que etapas', {
+        name: 'etapas',
+        type: 'checkbox',
+        options: ETAPAS.map((e) => [e.id, e.name]),
+        selected: [],
+      }),
+      h(
+        'p.hint',
+        {},
+        'O material do acervo vai ao servidor só para escrever e não fica lá guardado. O formulário fica com o livro, para os capítulos seguirem o mesmo briefing.',
+      ),
+    );
+    return [
+      pageHead(
+        'Um livro do zero',
+        'Fora das doze categorias: dizes o que queres e a IA propõe os temas e o índice.',
+      ),
+      ocupado && h('p.meta', { role: 'status' }, ocupado),
+      formulario,
+      button(
+        'Voltar',
+        () => {
+          tela = { nome: 'biblioteca' };
+          pintar();
+        },
+        { kind: 'quiet' },
+      ),
+    ];
+  }
+
+  /** Um livro que já estava escrito entra na biblioteca (§25.3). */
+  function trazerLivro() {
+    const ficheiro = field('Ficheiro do livro', {
+      type: 'file',
+      accept: '.txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf',
+      hint: 'TXT, Markdown, PDF com texto ou DOCX. Até 12 MB.',
+    });
+    const titulo = field('Título do livro', {
+      name: 'titulo',
+      maxlength: 120,
+      required: true,
+      hint: 'Normalmente é o título que está no ficheiro.',
+    });
+    const formulario = form(
+      async () => {
+        const entrada = ficheiro.querySelector('input[type=file]');
+        const nomeFicheiro = (entrada.files && entrada.files[0] && entrada.files[0].name) || '';
+        if (!titulo.querySelector('input').value.trim()) {
+          throw new Error('Escreve o título do livro.');
+        }
+        if (!entrada.files || !entrada.files[0]) throw new Error('Escolhe o ficheiro do livro.');
+        const arquivo = entrada.files[0];
+        const tipo = String(arquivo.type || '').toLowerCase();
+        try {
+          ocupado = 'A ler o livro…';
+          pintar();
+          let texto;
+          if (tipo.startsWith('text/') || /\.(txt|md)$/i.test(nomeFicheiro)) {
+            texto = await arquivo.text();
+          } else {
+            const { texto: lido } = await api().importExtract({
+              base64: await base64DoFicheiro(arquivo),
+              mimeType: tipo,
+              nome: nomeFicheiro,
+            });
+            texto = lido;
+          }
+          ocupado = 'A dividir o livro em capítulos…';
+          pintar();
+          const criado = await api().booksImport({
+            titulo: titulo.querySelector('input').value.trim(),
+            texto,
+          });
+          toast(
+            `«${criado.book.titulo}» entrou na biblioteca com ${criado.book.capitulos.total} capítulos.`,
+          );
+          tela = { nome: 'biblioteca' };
+          await carregar();
+        } catch (error) {
+          throw new Error(explicar(error));
+        } finally {
+          ocupado = '';
+          pintar();
+        }
+      },
+      { class: 'sheet', submit: 'Trazer para a biblioteca' },
+      titulo,
+      ficheiro,
+      h(
+        'p.hint',
+        {},
+        'O livro entra como está, dividido pelos títulos do próprio texto (ou em partes, se não tiver títulos). Podes abrir cada capítulo e corrigir, exportar em PDF e ePub, e partilhar como os outros.',
+      ),
+    );
+    return [
+      pageHead(
+        'Trazer um livro já escrito',
+        'Um livro teu, escrito antes, entra na biblioteca pessoal.',
+      ),
+      ocupado && h('p.meta', { role: 'status' }, ocupado),
+      formulario,
+      button(
+        'Voltar',
+        () => {
+          tela = { nome: 'biblioteca' };
+          pintar();
+        },
+        { kind: 'quiet' },
+      ),
     ];
   }
 
@@ -1328,6 +1589,8 @@ export function render(ctx) {
 
   function blocoCapitulo(numero) {
     const capitulo = capitulos.find((c) => c.numero === numero) || { numero, estado: 'vazio' };
+    // Num livro trazido o texto é do autor: a casa não escreve nem reescreve (§25.3).
+    const trazido = livro.categoria === 'importado';
     const destaVez = aberto && aberto.numero === numero ? aberto : null;
     const texto = destaVez ? destaVez.texto : livro.privado ? '' : capitulo.texto || '';
     const conta = h('p.meta', { role: 'status' });
@@ -1399,14 +1662,17 @@ export function render(ctx) {
         h(
           'div.actions',
           {},
-          !selado &&
+          !trazido &&
+            !selado &&
             !destaVez &&
             capitulo.estado === 'vazio' &&
             button('Gerar', () => gerarCapitulo(numero), { kind: 'primary' }),
-          !selado &&
+          !trazido &&
+            !selado &&
             capitulo.estado !== 'vazio' &&
             button('Regenerar', () => gerarCapitulo(numero), { kind: 'quiet' }),
-          !selado &&
+          !trazido &&
+            !selado &&
             button(
               'Melhorar',
               () =>
@@ -1469,6 +1735,8 @@ export function render(ctx) {
 
   function conteudo() {
     if (estado === 'sem-conta' && tela.nome === 'biblioteca') return blocoBiblioteca();
+    if (tela.nome === 'do-zero') return blocoDoZero();
+    if (tela.nome === 'trazer') return trazerLivro();
     if (tela.nome === 'assistente') return blocoAssistente(tela.categoria);
     if (tela.nome === 'livro' && livro) return blocoLivro();
     if (tela.nome === 'capitulo' && livro) return blocoCapitulo(tela.numero);
@@ -1496,4 +1764,14 @@ export function render(ctx) {
       ),
     ),
   );
+}
+
+/** Ficheiro → base64, sem o prefixo `data:` que o browser acrescenta. */
+function base64DoFicheiro(ficheiro) {
+  return new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolve(String(leitor.result || '').replace(/^data:[^,]*,/, ''));
+    leitor.onerror = () => reject(new Error('Não consegui ler este ficheiro.'));
+    leitor.readAsDataURL(ficheiro);
+  });
 }

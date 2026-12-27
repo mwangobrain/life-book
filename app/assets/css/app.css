@@ -293,6 +293,10 @@ input[type='range'] {
   flex-wrap: wrap;
   gap: 0 var(--s2);
 }
+/* Biblioteca (§25): as duas portas fora das doze categorias. */
+.biblioteca-extra {
+  margin: 0 0 var(--s3);
+}
 /* Importar memórias (§24): fontes lidas e rascunhos à espera de revisão. */
 .lista-fontes {
   margin: 0 0 var(--s2);

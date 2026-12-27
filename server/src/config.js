@@ -76,6 +76,9 @@ export function loadConfig(env = process.env) {
     // Conversa segura (§17): o acompanhante responde com o Gemini.
     conversaGeminiTimeoutMs: intOr(env.CONVERSA_GEMINI_TIMEOUT_MS, 45000),
 
+    // Livro já escrito (§25.3): texto que entra diretamente para a biblioteca.
+    bookImportMaxChars: intOr(env.BOOK_IMPORT_MAX_CHARS, 400000),
+
     // Importação de memórias (§24): ler um ficheiro e dividi-lo em memórias.
     importGeminiTimeoutMs: intOr(env.IMPORT_GEMINI_TIMEOUT_MS, 60000),
     importMaxFileBytes: intOr(env.IMPORT_MAX_FILE_BYTES, 12 * 1024 * 1024),

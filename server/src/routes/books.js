@@ -12,6 +12,8 @@ import {
   MAX_PAGINAS,
   MIN_PAGINAS,
   contarPalavras,
+  dividirEmCapitulos,
+  normalizarBriefing,
 } from '../books/index.js';
 
 const MAX_TITULO = 120;
@@ -41,6 +43,17 @@ const parseEtapas = (raw) => {
     return [];
   }
 };
+
+/** O briefing editorial guardado no livro (§25), ou `null`. */
+function parseBriefing(raw) {
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw);
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
 
 function countsOf(chapters) {
   return {
@@ -153,6 +166,16 @@ export async function createBook(ctx) {
   if (!categoria) {
     throw errors.validationError('Dados inválidos.', { categoria: 'Categoria desconhecida.' });
   }
+  // Livro do zero (§25): o formulário editorial é o que manda no índice e nos capítulos.
+  let briefing = null;
+  if (categoria.id === 'personalizado') {
+    briefing = normalizarBriefing(body.briefing);
+    if (!briefing || !briefing.tema) {
+      throw errors.validationError('Dados inválidos.', {
+        briefing: 'Diz sobre o que é o livro: sem isso não há como propor um índice.',
+      });
+    }
+  }
   if (!isNonEmptyString(body.titulo, 1, MAX_TITULO)) {
     throw errors.validationError('Dados inválidos.', { titulo: `1–${MAX_TITULO} caracteres.` });
   }
@@ -200,8 +223,8 @@ export async function createBook(ctx) {
     .prepare(
       `INSERT INTO books
          (id, user_id, categoria, titulo, publico, paginas, fontes_json, etapas_json, estado,
-          privado, ficcao, criado_em, atualizado_em, aprovado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, '')`,
+          privado, ficcao, criado_em, atualizado_em, aprovado_em, briefing_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, '', ?)`,
     )
     .run(
       id,
@@ -216,6 +239,7 @@ export async function createBook(ctx) {
       categoria.ficcao ? 1 : 0,
       agora,
       agora,
+      briefing ? JSON.stringify(briefing) : '',
     );
 
   quotas.registar('livrosIa');
@@ -267,6 +291,7 @@ export async function generateOutline(ctx) {
     publico: row.publico,
     paginas: row.paginas,
     fontes: parseFontes(row.fontes_json),
+    briefing: parseBriefing(row.briefing_json),
     material: ctx.body?.material,
   });
 
@@ -330,6 +355,7 @@ export async function generateChapter(ctx) {
   const material = pedido.material;
   const escrito = await ctx.books.chapter({
     categoriaId: row.categoria,
+    briefing: parseBriefing(row.briefing_json),
     livro: { titulo: row.titulo, publico: row.publico },
     capitulo: {
       titulo: atual.titulo || String(pedido.titulo || '').slice(0, MAX_TITULO_CAPITULO),
@@ -438,6 +464,7 @@ export async function improveChapter(ctx) {
 
   const escrito = await ctx.books.melhorar({
     categoriaId: row.categoria,
+    briefing: parseBriefing(row.briefing_json),
     livro: { titulo: row.titulo, publico: row.publico },
     capitulo: {
       titulo: atual.titulo || String(pedido.titulo || '').slice(0, MAX_TITULO_CAPITULO),
@@ -636,4 +663,75 @@ export async function deleteBook(ctx) {
   })();
   if (!result) throw errors.notFound('Livro não encontrado.');
   return { status: 204 };
+}
+
+
+/**
+ * POST /api/v1/books/import (§25.3) — um livro já escrito entra na biblioteca.
+ *
+ * Corpo `{ titulo, texto, publico? }`: o texto vem do cliente (lido de um ficheiro pelo
+ * §24 ou colado à mão). O servidor divide-o em capítulos pelas marcas do próprio texto
+ * e guarda o livro como aprovado — não escreve nem reescreve nada.
+ */
+export async function importBook(ctx) {
+  const user = requireUser(ctx);
+  const body = ctx.body || {};
+  if (!isNonEmptyString(body.titulo, 1, MAX_TITULO)) {
+    throw errors.validationError('Dados inválidos.', { titulo: `1–${MAX_TITULO} caracteres.` });
+  }
+  const textoLivro = String(body.texto == null ? '' : body.texto);
+  if (textoLivro.trim().length < 200) {
+    throw errors.validationError('Este livro é curto demais para entrar na biblioteca.', {
+      texto: 'São precisos pelo menos 200 caracteres.',
+    });
+  }
+  if (textoLivro.length > ctx.config.bookImportMaxChars) {
+    throw errors.validationError('Este livro é grande demais para um ficheiro só.', {
+      texto: `O limite é ${ctx.config.bookImportMaxChars} caracteres. Divide-o em partes.`,
+    });
+  }
+  const total = ctx.db.prepare('SELECT COUNT(*) AS n FROM books WHERE user_id = ?').get(user.id).n;
+  if (total >= MAX_LIVROS) {
+    throw errors.validationError('Dados inválidos.', {
+      livros: `O limite é ${MAX_LIVROS} livros por utilizador.`,
+    });
+  }
+  const capitulos = dividirEmCapitulos(textoLivro, { maxCapitulos: MAX_CAPITULOS });
+  if (!capitulos.length) {
+    throw errors.validationError('Não encontrei texto que se possa ler neste livro.', {
+      texto: 'Se for um PDF só com imagens, transcreve-o primeiro em Importar.',
+    });
+  }
+
+  const id = randomId('bkv');
+  const agora = nowIso();
+  ctx.db
+    .prepare(
+      `INSERT INTO books
+         (id, user_id, categoria, titulo, publico, paginas, fontes_json, etapas_json, estado,
+          privado, ficcao, criado_em, atualizado_em, aprovado_em, briefing_json)
+       VALUES (?, ?, 'importado', ?, ?, ?, '[]', '[]', 'aprovado', 0, 0, ?, ?, ?, ?)`,
+    )
+    .run(
+      id,
+      user.id,
+      String(body.titulo).trim(),
+      String(body.publico || 'Biblioteca pessoal').trim().slice(0, MAX_PUBLICO),
+      Math.max(MIN_PAGINAS, Math.ceil(capitulos.reduce((n, c) => n + c.palavras, 0) / 250)),
+      agora,
+      agora,
+      agora,
+      '',
+    );
+  const inserir = ctx.db.prepare(
+    `INSERT INTO book_chapters
+       (book_id, numero, titulo, resumo, texto, cifrado, palavras, estado, ficcao, criado_em, atualizado_em)
+     VALUES (?, ?, ?, '', ?, '', ?, 'revisto', 0, ?, ?)`,
+  );
+  capitulos.forEach((capitulo, indice) => {
+    inserir.run(id, indice + 1, capitulo.titulo, capitulo.texto, capitulo.palavras, agora, agora);
+  });
+
+  const row = ctx.db.prepare('SELECT * FROM books WHERE id = ?').get(id);
+  return { status: 201, body: { book: publicBook(row, chaptersOf(ctx.db, id)) } };
 }

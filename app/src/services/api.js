@@ -238,6 +238,9 @@ export function createApi({
     getDigest: async () => (await authed('/digest')).digest,
     setDigest: async (body) => (await authed('/digest', { method: 'PUT', body })).digest,
 
+    // Um livro já escrito entra na biblioteca (§25.3).
+    booksImport: (body) => authed('/books/import', { method: 'POST', body, timeoutMs: 120000 }),
+
     // Importação de memórias (§24): ler o ficheiro, transcrever e dividir em rascunhos.
     importExtract: (body) => authed('/import/extract', { method: 'POST', body, timeoutMs: 90000 }),
     importTranscribe: (body) =>

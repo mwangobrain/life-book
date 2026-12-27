@@ -170,7 +170,55 @@ export function createFakeServer({ url = 'https://api.exemplo.ao/book/' } = {}) 
       shares.push(share);
       return { status: 201, body: { share: { ...share, password: 'Xy7k-segredo' } } };
     }
-    if (route === 'GET /books') return { status: 200, body: { books: [server.livro] } };
+    if (route === 'GET /books')
+      return { status: 200, body: { books: server.books || [server.livro] } };
+    if (route === 'POST /books') {
+      const nome = body.categoria === 'personalizado' ? 'Livro do zero' : 'Memórias para os netos';
+      const criado = {
+        ...server.livro,
+        id: 'bkv_novo',
+        categoria: body.categoria,
+        categoriaNome: nome,
+        titulo: body.titulo,
+        estado: 'rascunho',
+        capitulos: { total: 1, escritos: 0, palavras: 0 },
+      };
+      server.novoLivro = criado;
+      return { status: 201, body: { book: criado } };
+    }
+    if (route.endsWith('/outline') && route.startsWith('POST /books/')) {
+      const livro = { ...(server.novoLivro || server.livro), estado: 'em_edicao' };
+      server.novoLivro = livro;
+      return {
+        status: 200,
+        body: {
+          book: livro,
+          chapters: [{ ...server.capitulos[0], titulo: 'Tudo começa em Luanda' }],
+        },
+      };
+    }
+    if (route === 'POST /books/import') {
+      const importado = {
+        ...server.livro,
+        id: 'bkv_importado',
+        categoria: 'importado',
+        categoriaNome: 'Livro trazido',
+        titulo: body.titulo,
+        estado: 'aprovado',
+        capitulos: { total: 2, escritos: 2, palavras: 200 },
+      };
+      server.books = [importado, ...(server.books || []).filter((b) => b.id !== importado.id)];
+      return {
+        status: 201,
+        body: {
+          book: importado,
+          chapters: [
+            { ...server.capitulos[0], titulo: 'Capítulo 1' },
+            { ...server.capitulos[0], numero: 2, titulo: 'Capítulo 2' },
+          ],
+        },
+      };
+    }
     if (route.startsWith('GET /books/')) {
       return {
         status: 200,

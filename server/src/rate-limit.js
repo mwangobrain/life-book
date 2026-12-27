@@ -66,6 +66,8 @@ export const RATE_RULES = {
   sealPublic: { limit: 60, windowMs: 60 * 60 * 1000, scope: 'ip' },
   sealCreate: { limit: 20, windowMs: 60 * 60 * 1000, scope: 'user' },
   sealResend: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'user' },
+  // Trazer um livro já escrito (§25.3): gravar até 400 mil caracteres — 10 por hora.
+  bookImport: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Importação (§24): dividir um texto em memórias é uma escrita do Gemini — 30 por hora;
   // transcrever um ficheiro de áudio ou vídeo, 20 por hora.
   importStructure: { limit: 30, windowMs: 60 * 60 * 1000, scope: 'user' },

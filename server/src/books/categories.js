@@ -263,7 +263,40 @@ export const CATEGORIAS = Object.freeze([
       'Não descrevas o que não se vê na fotografia nem no material.',
     ],
   },
+
+  // ——— Categorias do sistema (§25): não aparecem como capas na biblioteca, mas os
+  // livros que delas nascem precisam de nome e de regras próprias.
+  {
+    id: 'personalizado',
+    nome: 'Livro do zero',
+    descricao: 'Um livro teu, fora das doze categorias: o índice nasce do formulário editorial.',
+    publico: 'Quem tu escolheres',
+    estrutura: [],
+    fontes: ['memorias', 'pessoas', 'bens', 'vida'],
+    privado: false,
+    ficcao: false,
+    sistema: true,
+    tom: 'Segue o briefing do autor: o tema, o tom e o público que ele indicou mandam sobre qualquer sugestão da casa.',
+    regras: [
+      'Segue o briefing do autor à letra: o que ele pediu para incluir entra, o que pediu para deixar de fora não entra.',
+      'Não inventes uma vida que o material não conte: onde faltar, pergunta ao autor no fim do capítulo, numa linha começada por «Falta saber:».',
+    ],
+  },
+  {
+    id: 'importado',
+    nome: 'Livro trazido',
+    descricao: 'Um livro que já estava escrito e foi trazido para a biblioteca, para ler, exportar e partilhar.',
+    publico: 'Quem tu escolheres',
+    estrutura: [],
+    fontes: [],
+    privado: false,
+    ficcao: false,
+    sistema: true,
+    tom: 'O texto é do autor: não se escreve nem se reescreve nada.',
+    regras: ['Este livro não é escrito pela casa: o texto é do autor, tal como chegou.'],
+  },
 ]);
+
 
 const BY_ID = new Map(CATEGORIAS.map((c) => [c.id, c]));
 
@@ -287,5 +320,6 @@ export function publicCategoria(categoria) {
   };
 }
 
-/** As 12 categorias na forma pública. */
-export const publicCategorias = () => CATEGORIAS.map(publicCategoria);
+/** As 12 categorias na forma pública (as do sistema ficam de fora: não são capas). */
+export const publicCategorias = () =>
+  CATEGORIAS.filter((c) => !c.sistema).map(publicCategoria);

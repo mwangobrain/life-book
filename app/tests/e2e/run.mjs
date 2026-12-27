@@ -619,6 +619,55 @@ await step('importar memórias de um texto e revê-las antes de guardar', async 
   await sees(page, 'A casa de adobe');
 });
 
+await step('criar um livro do zero a partir do formulário editorial', async () => {
+  await go(page, 'biblioteca');
+  await click(page, 'Criar um livro do zero', '#main');
+  await sees(page, 'Fora das doze categorias');
+  await page.evaluate(() => {
+    const preencher = (nome, valor) => {
+      const campo = document.querySelector(`#main [name="${nome}"]`);
+      campo.value = valor;
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    preencher('titulo', 'Cartas que nunca enviei');
+    preencher('tema', 'Cartas a pessoas que já morreram.');
+    preencher('publico', 'A minha família');
+  });
+  await page.evaluate(() => document.querySelector('#main form .btn.primary').click());
+  await sees(page, 'Tudo começa em Luanda', 20000);
+});
+
+await step('trazer um livro já escrito para a biblioteca', async () => {
+  const ficheiro = join(downloads, 'livro-trazido.txt');
+  await writeFile(
+    ficheiro,
+    [
+      'Capítulo 1',
+      '',
+      'A casa era de adobe, com um poço ao fundo.',
+      '',
+      'Capítulo 2',
+      '',
+      'Depois fui para Luanda.',
+    ].join('\n'),
+    'utf8',
+  );
+  // Voltar a entrar na biblioteca de propósito: o passo anterior deixou-nos num livro.
+  await go(page, 'inicio');
+  await go(page, 'biblioteca');
+  await click(page, 'Trazer um livro já escrito', '#main');
+  await sees(page, 'Trazer para a biblioteca');
+  await page.evaluate(() => {
+    const campo = document.querySelector('#main [name="titulo"]');
+    campo.value = 'A vida que já escrevi';
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await (await page.$('#main input[type=file]')).uploadFile(ficheiro);
+  await page.evaluate(() => document.querySelector('#main form .btn.primary').click());
+  // A coleção aparece em maiúsculas por CSS; o título é o que confirma o livro.
+  await sees(page, 'A vida que já escrevi', 20000);
+});
+
 await step('migração da v1 num browser antigo, repetível', async () => {
   const ctx = await browser.createBrowserContext();
   const old = await openPage(ctx);
