@@ -99,6 +99,11 @@ export const errors = {
           ),
       { funcionalidade, limite, plano },
     ),
+  importUnavailable: (missing) =>
+    new ApiError(503, 'import_unavailable', 'A importação de memórias não está configurada no servidor.', {
+      missing,
+      message: 'A importação precisa da chave do Gemini (GEMINI_API_KEY).',
+    }),
   followUpUnavailable: (missing) =>
     new ApiError(
       503,

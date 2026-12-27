@@ -66,6 +66,10 @@ export const RATE_RULES = {
   sealPublic: { limit: 60, windowMs: 60 * 60 * 1000, scope: 'ip' },
   sealCreate: { limit: 20, windowMs: 60 * 60 * 1000, scope: 'user' },
   sealResend: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'user' },
+  // Importação (§24): dividir um texto em memórias é uma escrita do Gemini — 30 por hora;
+  // transcrever um ficheiro de áudio ou vídeo, 20 por hora.
+  importStructure: { limit: 30, windowMs: 60 * 60 * 1000, scope: 'user' },
+  importTranscribe: { limit: 20, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Perguntas de seguimento (§21): cada pedido é uma chamada curta ao Gemini — 40 por hora.
   followUp: { limit: 40, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Cada mensagem à conversa é uma chamada ao Gemini: 40 por hora por utilizador.

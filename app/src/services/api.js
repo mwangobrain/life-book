@@ -238,6 +238,13 @@ export function createApi({
     getDigest: async () => (await authed('/digest')).digest,
     setDigest: async (body) => (await authed('/digest', { method: 'PUT', body })).digest,
 
+    // Importação de memórias (§24): ler o ficheiro, transcrever e dividir em rascunhos.
+    importExtract: (body) => authed('/import/extract', { method: 'POST', body, timeoutMs: 90000 }),
+    importTranscribe: (body) =>
+      authed('/import/transcribe', { method: 'POST', body, timeoutMs: 180000 }),
+    importStructure: (body) =>
+      authed('/import/structure', { method: 'POST', body, timeoutMs: 120000 }),
+
     // Perguntas de seguimento (§21): lê o que foi contado e devolve perguntas curtas.
     followUps: (body) => authed('/follow-ups', { method: 'POST', body, timeoutMs: 40000 }),
 

@@ -17,6 +17,7 @@ export async function buildServer(overrides = {}) {
     vozProviders,
     conversaProviders,
     seguimentoProviders,
+    importProviders,
     ilustrarProviders,
     mailer,
     ...configOverrides
@@ -36,6 +37,7 @@ export async function buildServer(overrides = {}) {
     vozProviders,
     conversaProviders,
     seguimentoProviders,
+    importProviders,
     ilustrarProviders,
     mailer: mail,
   });

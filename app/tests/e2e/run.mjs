@@ -587,6 +587,38 @@ await step('pergunta da semana: liga em Os meus dados', async () => {
   assert.equal(api.digest.enabled, true);
 });
 
+await step('importar memórias de um texto e revê-las antes de guardar', async () => {
+  await go(page, 'importar');
+  await sees(page, 'Trazer o conteúdo');
+  await page.evaluate(() => {
+    const campo = document.querySelector('#main textarea');
+    campo.value = 'A casa de adobe tinha um poço ao fundo e a minha mãe à porta. '.repeat(8);
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click(page, 'Dividir em memórias', '#main');
+  // O rascunho mostra o título dentro do campo, não como texto solto.
+  const temRascunho = (titulo) =>
+    page.waitForFunction(
+      (esperado) =>
+        [...document.querySelectorAll('#main [name="titulo"]')].some(
+          (campo) => campo.value === esperado,
+        ),
+      { timeout: 20000 },
+      titulo,
+    );
+  await temRascunho('A casa de adobe');
+  // Enquanto for rascunho, não aparece na linha do tempo.
+  await go(page, 'linha-do-tempo');
+  const antes = await page.$eval('#main', (e) => e.innerText);
+  assert.ok(!antes.includes('A casa de adobe'), 'o rascunho não pode entrar no livro');
+  await go(page, 'importar');
+  await temRascunho('A casa de adobe');
+  await click(page, 'Guardar no livro');
+  await sees(page, 'Não há rascunhos à espera');
+  await go(page, 'busca?q=adobe');
+  await sees(page, 'A casa de adobe');
+});
+
 await step('migração da v1 num browser antigo, repetível', async () => {
   const ctx = await browser.createBrowserContext();
   const old = await openPage(ctx);

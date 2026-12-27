@@ -103,6 +103,7 @@ export const ROUTES = Object.freeze([
   { id: 'colaboracao', label: 'Colaboração', group: 'arquivo' },
   { id: 'ethical-will', label: 'Ethical Will', group: 'arquivo' },
   { id: 'vida-digital', label: 'Vida digital', group: 'arquivo' },
+  { id: 'importar', label: 'Importar', group: 'arquivo' },
   { id: 'estudio', label: 'Estúdio', group: 'arquivo' },
   { id: 'licenca', label: 'Licença', group: 'arquivo' },
   { id: 'dados', label: 'Os meus dados', group: 'conta' },

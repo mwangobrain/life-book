@@ -26,6 +26,7 @@ import * as vozRoutes from './routes/voz.js';
 import * as conversaRoutes from './routes/conversa.js';
 import * as seguimentoRoutes from './routes/seguimento.js';
 import * as digestRoutes from './routes/digest.js';
+import * as importRoutes from './routes/import.js';
 import * as collabRoutes from './routes/collab.js';
 import * as sealRoutes from './routes/seals.js';
 import * as ilustrarRoutes from './routes/ilustrar.js';
@@ -37,6 +38,7 @@ import { createBooksService } from './books/index.js';
 import { createTranscribeService } from './voz/index.js';
 import { createConversaService } from './conversa/index.js';
 import { createSeguimentoService } from './seguimento/index.js';
+import { createImportService } from './import/index.js';
 import { applySchema, seedDefaultPackages } from './schema.js';
 import { seedSettings } from './settings.js';
 import { createMailer } from './mail.js';
@@ -81,6 +83,7 @@ export function createApp({
   vozProviders,
   conversaProviders,
   seguimentoProviders,
+  importProviders,
   ilustrarProviders,
   mailer = null,
 }) {
@@ -94,11 +97,14 @@ export function createApp({
   const voz = createTranscribeService({ config, providers: vozProviders });
   const conversa = createConversaService({ config, providers: conversaProviders });
   const seguimento = createSeguimentoService({ config, providers: seguimentoProviders });
+  const importar = createImportService({ config, providers: importProviders });
   const ilustrar = createIlustrarService({ config, providers: ilustrarProviders });
   // O documento viaja em base64 (§13), por isso esta rota aceita um corpo maior que o normal.
   const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
   // O áudio também viaja em base64 (§16): a rota da voz aceita o corpo do tamanho do limite.
   const vozBodyBytes = Math.ceil((config.transcribeMaxBytes * 4) / 3) + 128 * 1024;
+  // A importação aceita um ficheiro (PDF, DOCX, áudio ou vídeo) em base64 (§24).
+  const importBodyBytes = Math.ceil((config.importMaxFileBytes * 4) / 3) + 256 * 1024;
   // A memória enviada por link leva texto e uma imagem em base64 (§18).
   const collabBodyBytes = Math.ceil((config.collabMaxFileBytes * 4) / 3) + 512 * 1024;
 
@@ -240,6 +246,16 @@ export function createApp({
     ['GET', '/api/v1/digest', digestRoutes.getDigest, { auth: 'user' }],
     ['PUT', '/api/v1/digest', digestRoutes.putDigest, { auth: 'user' }],
 
+    // Importação de memórias (§24): ler o ficheiro, transcrever e dividir em rascunhos.
+    ['POST', '/api/v1/import/extract', importRoutes.extrair, { auth: 'user', maxBodyBytes: importBodyBytes }],
+    [
+      'POST',
+      '/api/v1/import/transcribe',
+      importRoutes.transcrever,
+      { auth: 'user', rate: 'importTranscribe', maxBodyBytes: importBodyBytes },
+    ],
+    ['POST', '/api/v1/import/structure', importRoutes.estruturar, { auth: 'user', rate: 'importStructure' }],
+
     // Perguntas de seguimento (§21): o texto vai no pedido e não fica guardado.
     ['POST', '/api/v1/follow-ups', seguimentoRoutes.sugerir, { auth: 'user', rate: 'followUp' }],
 
@@ -362,6 +378,7 @@ export function createApp({
         voz,
         conversa,
         seguimento,
+        importar,
         ilustrar,
         mailer: mail,
       };
@@ -421,6 +438,7 @@ export function createApp({
       voz,
       conversa,
       seguimento,
+      importar,
       ilustrar,
       mailer: mail,
     };

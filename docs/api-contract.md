@@ -516,6 +516,8 @@ Por IP (e, onde indicado, por chave), janela deslizante em memória no processo 
 | `POST /transcribe` | 30 / 60 min / utilizador (cada transcrição é uma chamada ao Gemini com áudio) |
 | `POST /conversa` | 40 / 60 min / utilizador (cada mensagem é uma chamada ao Gemini) |
 | `POST /follow-ups` | 40 / 60 min / utilizador (cada pedido é uma chamada curta ao Gemini) |
+| `POST /import/structure` | 30 / 60 min / utilizador (dividir um texto é uma escrita do Gemini) |
+| `POST /import/transcribe` | 20 / 60 min / utilizador (transcrever um ficheiro de áudio ou vídeo) |
 | `GET /collab/links/:token` | 60 / 60 min / endereço |
 | `POST /collab/links/:token/submissions` | 20 / 60 min / endereço e link |
 | `POST /collab/links/:token/transcribe` | 30 / 60 min / endereço e link |
@@ -545,7 +547,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000). Perguntas de seguimento (§21): `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30000; usa as chaves do §12). Pergunta da semana (§23): `DIGEST_CHECK_MINUTES` (30; usa o SMTP do §15 e `APP_PUBLIC_URL` no link do email).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000). Perguntas de seguimento (§21): `SEGUIMENTO_GEMINI_TIMEOUT_MS` (30000; usa as chaves do §12). Pergunta da semana (§23): `DIGEST_CHECK_MINUTES` (30; usa o SMTP do §15 e `APP_PUBLIC_URL` no link do email). Importação (§24): `IMPORT_GEMINI_TIMEOUT_MS` (60000), `IMPORT_MAX_FILE_BYTES` (12 MiB).
 
 ---
 
@@ -1573,4 +1575,50 @@ Em **Os meus dados → Uma pergunta por semana**: o estado (ligada/desligada), o
 
 ---
 
-*Este contrato (versão 2.3) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+---
+
+## 24. Importar memórias já escritas ou gravadas
+
+Quem já tem a vida num caderno, num documento ou em gravações não a escreve outra vez. O ficheiro é lido, o texto dividido em memórias — e cada uma fica **em rascunho** até o autor a rever e a guardar. Nada é publicado sozinho.
+
+Três rotas, todas com Bearer de utilizador. **Nenhuma guarda o conteúdo**: o que volta é texto e propostas.
+
+### 24.1 Ler um documento — `POST /api/v1/import/extract`
+
+```json
+{ "base64": "JVBERi0xLjQK…", "mimeType": "application/pdf", "nome": "memorias.pdf" }
+```
+
+- Aceita PDF, DOCX e TXT (o mesmo leitor do §13). Devolve `{ "texto", "truncado", "caracteres" }`, com o texto cortado a 400 000 caracteres.
+- Até 12 MB por ficheiro (`IMPORT_MAX_FILE_BYTES`) → `413 payload_too_large`. Um PDF só com imagem volta `422 validation_error` com a explicação de que precisa de ser transcrito.
+- Não gasta quota: ler um documento é barato.
+
+### 24.2 Transcrever áudio ou vídeo — `POST /api/v1/import/transcribe`
+
+```json
+{ "base64": "…", "mimeType": "video/mp4", "duracaoSegundos": 420 }
+```
+
+- Áudio: os formatos do §16. Vídeo: `video/mp4`, `video/webm`, `video/quicktime`, `video/x-m4v`, `video/mpeg` — o modelo lê a **fala**, não descreve as imagens.
+- Devolve `{ "texto", "caracteres" }`. Sem fala → `422 voice_empty`; sem chave → `503 transcribe_unavailable`; acima de 12 MB → `413`.
+- Gasta a quota `vozMinutos` (é voz para texto), contada como no §16.
+
+### 24.3 Dividir em memórias — `POST /api/v1/import/structure`
+
+```json
+{ "texto": "A casa era de adobe…", "origem": "caderno.docx" }
+```
+
+- `texto`: 200 a 12 000 caracteres por pedido. Textos maiores são partidos pelo cliente em pedaços que acabam num parágrafo, e cada pedaço é um pedido.
+- Resposta `200`: `{ "memorias": [ { "titulo", "etapa", "narrativa", "ano", "mes", "dia", "pessoas", "lugar", "bens", "emocoes", "nota" } ], "truncado", "limite" }` — até 12 memórias por pedido.
+- O modelo é instruído a usar as palavras do autor, a não inventar cenas, nomes nem datas, a marcar no `nota` o que ficou incerto, e a respeitar as etapas e emoções conhecidas. O servidor volta a validar: etapa desconhecida cai em «adulto», emoções fora da lista saem, anos fora de 1800–2099 ficam vazios, títulos cortados a 120 e narrativas a 6000 caracteres. Memórias repetidas (mesmo título e mesmo início) saem.
+- Sem memórias utilizáveis → `502 provider_error` com uma frase que diz o que fazer. Sem chave → `503 import_unavailable`.
+- Gasta a quota `importacoes` do mês (10 / 60 / 200 em Essencial / Família / Arquivo; licenças antigas sem a chave ficam sem limite).
+
+### 24.4 Cliente
+
+Rota **Importar** (`#importar`, grupo Arquivo), em três passos: trazer o conteúdo (ficheiros ou texto colado), dividir em memórias e rever. Os rascunhos vão para a coleção `rascunhos` do perfil — sincronizada com a conta, como o resto — e **não entram no livro, na linha do tempo, no mapa nem na busca** enquanto não forem guardados. Cada rascunho tem título, etapa, data (com a precisão que se souber), narrativa, pessoas, lugar, bens e emoções editáveis, com dois botões: **Guardar no livro** (passa a memória com `source: 'importacao'`) e **Descartar**. Há também «Guardar todos» e «Descartar todos».
+
+---
+
+*Este contrato (versão 2.4) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

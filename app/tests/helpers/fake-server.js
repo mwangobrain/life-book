@@ -177,6 +177,41 @@ export function createFakeServer({ url = 'https://api.exemplo.ao/book/' } = {}) 
         body: { book: server.livro, chapters: server.capitulos },
       };
     }
+    if (route === 'POST /import/structure') {
+      return {
+        status: 200,
+        body: {
+          memorias: [
+            {
+              titulo: 'A casa de adobe',
+              etapa: 'infantil',
+              narrativa: 'Era uma casa de adobe com um poço ao fundo e a mãe à porta.',
+              ano: '1958',
+              mes: '',
+              dia: '',
+              pessoas: 'Mãe',
+              lugar: 'Chaves',
+              bens: '',
+              emocoes: ['saudade'],
+              nota: 'Falta o mês.',
+            },
+          ],
+          truncado: false,
+        },
+      };
+    }
+    if (route === 'POST /import/extract') {
+      return {
+        status: 200,
+        body: { texto: 'Texto lido do documento. '.repeat(20), caracteres: 500 },
+      };
+    }
+    if (route === 'POST /import/transcribe') {
+      return {
+        status: 200,
+        body: { texto: 'A minha mãe chamava-se Amélia e cantava a cozinhar.' },
+      };
+    }
     if (route === 'POST /follow-ups') {
       return {
         status: 200,

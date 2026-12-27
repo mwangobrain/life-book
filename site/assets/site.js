@@ -244,6 +244,10 @@ function listaLimites(pacote) {
     lista.append(
       linhaLimite(`${plural(limites.linksColaboracao, 'link ativo', 'links ativos')} de colaboração`),
     );
+  if (limites.importacoes)
+    lista.append(
+      linhaLimite(`${limites.importacoes} importações de memórias por mês`),
+    );
   if (limites.seguimentos)
     lista.append(
       linhaLimite(`${limites.seguimentos} pedidos de perguntas de seguimento por mês`),

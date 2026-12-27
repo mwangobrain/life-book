@@ -31,6 +31,7 @@ export const COLLECTIONS = Object.freeze([
   'vidaSearches',
   'vidaFindings',
   'conversas',
+  'rascunhos',
   'conflicts',
 ]);
 
@@ -80,6 +81,23 @@ const RECORDS = {
     maritalStatus: str,
     zodiacEnabled: bool,
     createdAt: str,
+  }),
+  // Importação (§24): memórias que vieram de um ficheiro e esperam revisão do autor.
+  // Não entram no livro, na linha do tempo nem na busca enquanto forem rascunho.
+  rascunhos: shape({
+    ...base,
+    origem: str,
+    titulo: required,
+    etapa: stage,
+    narrativa: required,
+    pessoas: str,
+    lugar: str,
+    bens: str,
+    emocoes: (v) => list(str)(v).filter((e) => emotionIds.includes(e)),
+    quando: str,
+    precisao: oneOf(['ano', 'mes', 'dia'], 'dia'),
+    nota: str,
+    criadoEm: str,
   }),
   // Conversa segura (§17): só o envelope cifrado, as datas e a contagem. Nada em claro.
   conversas: shape({

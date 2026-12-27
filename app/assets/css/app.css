@@ -293,6 +293,30 @@ input[type='range'] {
   flex-wrap: wrap;
   gap: 0 var(--s2);
 }
+/* Importar memórias (§24): fontes lidas e rascunhos à espera de revisão. */
+.lista-fontes {
+  margin: 0 0 var(--s2);
+  padding-left: 1.2em;
+}
+.lista-fontes:empty {
+  display: none;
+}
+.rascunhos {
+  display: grid;
+  gap: var(--s3);
+}
+.rascunho {
+  padding: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.rascunho .nota-importacao {
+  font-style: italic;
+}
+.rascunho .actions {
+  margin-top: var(--s1);
+}
 /* Perguntas de seguimento (§21): um bloco por baixo do ditado, que se pode ignorar. */
 .seguimento-bloco {
   display: grid;

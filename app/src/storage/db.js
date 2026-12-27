@@ -36,6 +36,12 @@ const MIGRATIONS = [
       db.createObjectStore('conversas', { keyPath: ['profileId', 'id'] });
     }
   },
+  // v4 — Importação: as memórias que esperam revisão do autor (§24).
+  function v4(db) {
+    if (!db.objectStoreNames.contains('rascunhos')) {
+      db.createObjectStore('rascunhos', { keyPath: ['profileId', 'id'] });
+    }
+  },
 ];
 
 /** @template T @param {IDBRequest<T>} request @returns {Promise<T>} */
