@@ -95,3 +95,9 @@ limites esgotados.
 | Arquivo | 1.200.000 Kz | 110.000 Kz | 100.000 Kz |
 
 Sem renovação automática: a licença vale um ano (ou um mês) e a app avisa antes de expirar.
+
+## 5. Melhorias sem custo novo
+
+Alterações que não mexem na conta, registadas para a lista não perder o fio:
+
+- 2026-12-27 — Linha do tempo em estantes: uma prateleira por etapa (Infância a Maturidade) e uma capa por memória. A capa usa a fotografia do acervo ou o fotograma do vídeo; sem eles, é desenhada no dispositivo (cor da etapa e a inicial do título). Nenhuma chamada a serviços pagos.

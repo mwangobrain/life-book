@@ -899,30 +899,233 @@ button.chip:focus-visible span {
   outline-offset: 2px;
 }
 
-/* Linha do tempo */
-.timeline {
-  border-left: 3px solid var(--accent);
+/* Linha do tempo: cinco estantes, uma por etapa; cada memória na sua capa.
+   A cor vem da etapa por `data-etapa`, nunca de estilos em linha (a CSP não os deixa). */
+.linha-vida {
+  display: grid;
+  gap: var(--s4);
 }
-.timeline > li {
-  position: relative;
+
+.linha-vida__resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.prateleira-vida {
   display: grid;
   gap: var(--s1);
-  padding: 0 0 var(--s4) var(--s3);
 }
-.timeline > li::before {
+
+.prateleira-vida h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.prateleira-vida__anos {
+  font: 400 0.78rem / 1.2 var(--sans);
+  color: var(--ink-muted);
+}
+
+.badge.estou-aqui {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.vazio-etapa {
+  margin: 0;
+}
+
+/* Etapa sem memórias: a prateleira existe, vazia, para a estante não perder o ritmo. */
+.estante--vazia {
+  padding: var(--s3) var(--s3) 0;
+}
+
+.estante--vazia .vazio-etapa {
+  margin: 0 0 var(--s2);
+}
+
+/* Prateleira das memórias: capas mais estreitas do que as dos livros e a
+   madeira a apertar só o que tem capas, sem uma parede vazia ao lado. */
+.estante--memorias {
+  display: inline-block;
+  justify-self: start;
+  max-width: 100%;
+  padding: var(--s3) var(--s2) 0.5rem;
+}
+
+.estante--memorias .estante__prateleira {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) 0.5rem;
+  align-items: flex-end;
+}
+
+.estante-memoria {
+  flex: 0 0 auto;
+  width: 8.25rem;
+  max-width: 45vw;
+  padding: 0 0.35rem;
+}
+
+.estante-memoria .estante-livro__tabua {
+  margin-inline: -0.35rem;
+}
+
+/* A capa: cor da etapa, fotografia quando existe, título a mandar. */
+.capa-memoria {
+  --capa-alto: #31624c;
+  --capa-baixo: #14332a;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.35rem;
+  aspect-ratio: 3 / 4;
+  width: 100%;
+  padding: 0.7rem 0.6rem 0.55rem 0.75rem;
+  border-radius: 3px 6px 6px 3px;
+  color: var(--paper);
+  text-decoration: none;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(158deg, var(--capa-alto), var(--capa-baixo));
+  box-shadow:
+    0 10px 18px -10px rgba(43, 33, 24, 0.55),
+    0 2px 4px rgba(43, 33, 24, 0.2);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.capa-memoria[data-etapa='infantil'] {
+  --capa-alto: #31624c;
+  --capa-baixo: #14332a;
+}
+
+.capa-memoria[data-etapa='adolescente'] {
+  --capa-alto: #4c3a72;
+  --capa-baixo: #281b47;
+}
+
+.capa-memoria[data-etapa='juventude'] {
+  --capa-alto: #2c5375;
+  --capa-baixo: #152f45;
+}
+
+.capa-memoria[data-etapa='adulto'] {
+  --capa-alto: #9c4429;
+  --capa-baixo: #63280f;
+}
+
+.capa-memoria[data-etapa='maturidade'] {
+  --capa-alto: #8a6f2c;
+  --capa-baixo: #54400f;
+}
+
+.capa-memoria:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    0 18px 26px -12px rgba(43, 33, 24, 0.62),
+    0 3px 6px rgba(43, 33, 24, 0.24);
+}
+
+.capa-memoria:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* A fotografia: enche a capa e escurece em baixo, para o título ler-se. */
+.capa-memoria__imagem {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.capa-memoria__imagem img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.capa-memoria--foto::before {
   content: '';
   position: absolute;
-  left: -0.625rem;
-  top: 0.375rem;
-  width: 1.0625rem;
-  height: 1.0625rem;
-  border: 3px solid var(--accent);
-  border-radius: 50%;
-  background: var(--bg);
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgba(12, 14, 12, 0.3) 0%,
+    rgba(12, 14, 12, 0.55) 46%,
+    rgba(10, 12, 10, 0.9) 100%
+  );
 }
-.timeline > .here::before {
-  border-color: var(--primary);
-  background: var(--primary);
+
+/* A inicial ao fundo: a capa desenhada, sem custo e sem rede. */
+.capa-memoria__letra {
+  position: absolute;
+  right: -0.12em;
+  bottom: 0.28em;
+  z-index: 0;
+  font: 700 3.8rem / 1 var(--serif);
+  color: rgba(253, 248, 238, 0.11);
+  pointer-events: none;
+}
+
+.capa-memoria__etapa,
+.capa-memoria__titulo,
+.capa-memoria__pe {
+  position: relative;
+  z-index: 1;
+}
+
+.capa-memoria__etapa {
+  font: 600 0.55rem / 1.3 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(253, 248, 238, 0.74);
+  overflow-wrap: anywhere;
+}
+
+.capa-memoria__titulo {
+  align-self: center;
+  font-family: var(--serif);
+  font-size: clamp(0.86rem, 0.78rem + 0.3vw, 1rem);
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.capa-memoria--foto .capa-memoria__titulo {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.capa-memoria--foto .capa-memoria__letra {
+  display: none;
+}
+
+.capa-memoria__pe {
+  display: grid;
+  gap: 0.15rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(193, 154, 75, 0.6);
+  font: 600 0.55rem / 1.25 var(--sans);
+  letter-spacing: 0.06em;
+  color: rgba(253, 248, 238, 0.86);
+  overflow-wrap: anywhere;
+}
+
+.capa-memoria__marca {
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
 }
 
 /* Pergunta */
