@@ -87,6 +87,13 @@ export const errors = {
       missing,
       message: 'Falta a chave do Gemini (GEMINI_API_KEY).',
     }),
+  illustrateUnavailable: (missing) =>
+    new ApiError(
+      503,
+      'illustrate_unavailable',
+      'A ilustração por IA não está configurada no servidor.',
+      { missing, message: 'Falta a chave do Gemini (GEMINI_API_KEY).' },
+    ),
   bookLocked: (message = 'Este livro já está aprovado e não se altera.') =>
     new ApiError(409, 'book_locked', message),
   bookNoOutline: (message = 'Propõe primeiro o índice do livro.') =>

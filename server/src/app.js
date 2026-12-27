@@ -26,6 +26,7 @@ import * as vozRoutes from './routes/voz.js';
 import * as conversaRoutes from './routes/conversa.js';
 import * as collabRoutes from './routes/collab.js';
 import * as sealRoutes from './routes/seals.js';
+import * as ilustrarRoutes from './routes/ilustrar.js';
 import * as comercialRoutes from './routes/comercial.js';
 import * as adminComercialRoutes from './routes/admin-comercial.js';
 import { createVidaService } from './vida/index.js';
@@ -36,6 +37,7 @@ import { createConversaService } from './conversa/index.js';
 import { applySchema, seedDefaultPackages } from './schema.js';
 import { seedSettings } from './settings.js';
 import { createMailer } from './mail.js';
+import { createIlustrarService } from './ilustrar/index.js';
 
 function compilePath(pattern) {
   const keys = [];
@@ -74,6 +76,7 @@ export function createApp({
   booksProviders,
   vozProviders,
   conversaProviders,
+  ilustrarProviders,
   mailer = null,
 }) {
   applySchema(db, { defaultPackages: false });
@@ -85,6 +88,7 @@ export function createApp({
   const books = createBooksService({ config, providers: booksProviders });
   const voz = createTranscribeService({ config, providers: vozProviders });
   const conversa = createConversaService({ config, providers: conversaProviders });
+  const ilustrar = createIlustrarService({ config, providers: ilustrarProviders });
   // O documento viaja em base64 (§13), por isso esta rota aceita um corpo maior que o normal.
   const sourceBodyBytes = Math.ceil((config.vidaMaxDocumentBytes * 4) / 3) + 128 * 1024;
   // O áudio também viaja em base64 (§16): a rota da voz aceita o corpo do tamanho do limite.
@@ -220,6 +224,9 @@ export function createApp({
       { auth: 'user', rate: 'transcribe', maxBodyBytes: vozBodyBytes },
     ],
 
+    // Ilustração de uma memória (§20): o texto é o prompt, a imagem volta sem ficar guardada.
+    ['POST', '/api/v1/illustrate', ilustrarRoutes.gerar, { auth: 'user', rate: 'illustrate' }],
+
     // Conversa segura (§17): o histórico vai no pedido, o servidor não guarda nada.
     ['POST', '/api/v1/conversa', conversaRoutes.conversar, { auth: 'user', rate: 'conversa' }],
 
@@ -341,6 +348,7 @@ export function createApp({
         books,
         voz,
         conversa,
+        ilustrar,
         mailer: mail,
       };
       ctx.applyRate = makeRateApplier(ctx);
@@ -397,6 +405,7 @@ export function createApp({
       books,
       voz,
       conversa,
+      ilustrar,
       mailer: mail,
     };
     ctx.applyRate = makeRateApplier(ctx);

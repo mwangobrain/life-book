@@ -186,6 +186,40 @@ export async function geminiTranscribe({
 }
 
 /**
+ * Uma imagem a partir de um texto (§20). O modelo devolve a imagem em `inlineData`.
+ * Devolve `{ base64, mimeType }` — quem chama decide se a guarda.
+ * @param {{apiKey: string, model: string, prompt: string, timeoutMs?: number, fetchFn?: typeof fetch}} options
+ */
+export async function geminiImage({
+  apiKey,
+  model,
+  prompt,
+  timeoutMs = 60000,
+  fetchFn = fetch,
+}) {
+  if (!apiKey) throw new ProviderError('missing_key', 0, 'Falta a chave do Gemini.');
+  const url = `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`;
+  const data = await fetchJson(url, {
+    headers: { 'x-goog-api-key': apiKey },
+    body: {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ['IMAGE'] },
+    },
+    timeoutMs,
+    fetchFn,
+  });
+  const partes = data?.candidates?.[0]?.content?.parts || [];
+  const imagem = partes.find((p) => p && p.inlineData && p.inlineData.data);
+  if (!imagem) {
+    throw new ProviderError('invalid', 0, 'O Gemini não devolveu nenhuma imagem.');
+  }
+  return {
+    base64: String(imagem.inlineData.data),
+    mimeType: imagem.inlineData.mimeType || 'image/png',
+  };
+}
+
+/**
  * Uma conversa com o Gemini (§17): histórico de mensagens e uma instrução de sistema.
  * Devolve o texto da resposta. Nada é guardado: quem chama decide o que fazer com ele.
  * @param {{apiKey: string, model: string, messages: {role: 'user'|'acompanhante', text: string}[], system: string, timeoutMs?: number, fetchFn?: typeof fetch}} options

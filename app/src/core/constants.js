@@ -189,34 +189,6 @@ export const VIDA_TIPOS = Object.freeze([
   { id: 'imagem', name: 'Fotografias' },
 ]);
 
-/** Paletas da ilustração local do Estúdio. */
-export const MOOD_PALETTES = Object.freeze({
-  alegria: {
-    name: 'Alegria',
-    sky: ['#fbe3a6', '#f3b562'],
-    land: ['#c8843a', '#8d5524'],
-    sun: '#fff6dc',
-  },
-  melancolia: {
-    name: 'Melancolia',
-    sky: ['#c3ced6', '#7f93a3'],
-    land: ['#4e6373', '#2c3b47'],
-    sun: '#eef2f4',
-  },
-  admiracao: {
-    name: 'Admiração',
-    sky: ['#e9d3dd', '#b37a97'],
-    land: ['#74435f', '#43233a'],
-    sun: '#fff1f6',
-  },
-  esperanca: {
-    name: 'Esperança',
-    sky: ['#dcebd2', '#94bd96'],
-    land: ['#4c7a5c', '#1e3a2e'],
-    sun: '#fffbe6',
-  },
-});
-
 /** @param {string} id */
 export const stageById = (id) => STAGES.find((s) => s.id === id) || null;
 /** @param {string} id */

@@ -31,7 +31,7 @@ import {
 import { addContribution, decideContribution, allowedStages } from '../../src/core/collab.js';
 import { codeType, generateDemoCode, licenceState } from '../../src/core/licence.js';
 import { adjustPixels, cropBox, fitWithin } from '../../src/core/image.js';
-import { composeScene, seededRandom } from '../../src/core/illustration.js';
+import { hashText } from '../../src/core/illustration.js';
 import { parseHash, hashFor } from '../../src/core/router.js';
 import { createVidaPlan, setBlockStatus, compareWithProfile } from '../../src/core/vida.js';
 import { memory } from '../helpers/fixtures.js';
@@ -237,11 +237,10 @@ describe('estúdio', () => {
     });
     expect(fitWithin(4000, 2000, 1000)).toEqual({ width: 1000, height: 500 });
   });
-  it('a mesma memória dá a mesma ilustração', () => {
-    expect(composeScene('mar', 'alegria')).toEqual(composeScene('mar', 'alegria'));
-    expect(composeScene('mar', 'alegria')).not.toEqual(composeScene('serra', 'alegria'));
-    const r = seededRandom(1);
-    Array.from({ length: 50 }, r).forEach((v) => expect(v >= 0 && v < 1).toBe(true));
+  it('o mesmo texto dá sempre o mesmo número', () => {
+    expect(hashText('mar')).toBe(hashText('mar'));
+    expect(hashText('mar')).not.toBe(hashText('serra'));
+    expect(hashText('')).toBe(0x811c9dc5);
   });
 });
 

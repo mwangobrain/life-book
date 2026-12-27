@@ -1,15 +1,14 @@
 /** Estúdio: quatro ferramentas que funcionam no próprio dispositivo, sem IA. */
-import { h, svg, live } from '../ui/dom.js';
+import { h, live } from '../ui/dom.js';
 import { pageHead, honesty } from '../ui/components.js';
 import { field, form, button } from '../ui/forms.js';
 import { confirmAction, toast } from '../ui/feedback.js';
 import { fileToCanvas, canvasToBlob } from '../ui/images.js';
 import { adjustPixels, cropBox } from '../core/image.js';
-import { composeScene } from '../core/illustration.js';
-import { MOOD_PALETTES } from '../core/constants.js';
 import { formatDate } from '../core/dates.js';
 import { uid } from '../core/text.js';
 import { saveFile } from '../services/platform.js';
+import { ApiError, NetworkError } from '../services/api.js';
 
 const slider = (label, props) => field(label, { type: 'range', required: true, ...props });
 
@@ -123,87 +122,182 @@ const restore = () =>
     },
   });
 
-/** Desenha a cena como SVG autónomo, com as cores nos atributos para o ficheiro exportado. */
-function sceneSvg(scene, label) {
-  const { width, height, palette, hills, sun, birds } = scene;
-  const stops = (id, colors) =>
-    svg(
-      'linearGradient',
-      { id, x1: 0, y1: 0, x2: 0, y2: 1 },
-      svg('stop', { offset: '0%', 'stop-color': colors[0] }),
-      svg('stop', { offset: '100%', 'stop-color': colors[1] }),
-    );
-  return svg(
-    'svg',
-    { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': label },
-    svg('defs', {}, stops('sky', palette.sky), stops('land', palette.land)),
-    svg('rect', { width, height, fill: 'url(#sky)' }),
-    svg('circle', { cx: sun.x, cy: sun.y, r: sun.r, fill: palette.sun }),
-    birds.map((b) =>
-      svg('path', {
-        d: `M ${b.x - b.s} ${b.y} q ${b.s / 2} ${-b.s / 1.6} ${b.s} 0 q ${b.s / 2} ${-b.s / 1.6} ${b.s} 0`,
-        fill: 'none',
-        stroke: palette.land[1],
-        'stroke-width': 2,
-        'stroke-linecap': 'round',
-      }),
-    ),
-    hills.map((d, i) => svg('path', { d, fill: 'url(#land)', opacity: 0.4 + i * 0.2 })),
-  );
-}
+/** Os estilos da ilustração são frases fixas: quem escreve escolhe o tom, não o modelo. */
+const ESTILOS_ILUSTRACAO = Object.freeze({
+  ilustracao: 'Ilustração a lápis e aguarela',
+  aguarela: 'Aguarela',
+  fotografia: 'Fotografia antiga',
+  tinta: 'Tinta preta',
+});
 
-function illustrate() {
-  const stage = h('div.scene');
-  let text = '';
-  let mood = 'alegria';
-  const paint = () =>
-    stage.replaceChildren(
-      sceneSvg(
-        composeScene(text, mood),
-        `Paisagem ilustrada, ${MOOD_PALETTES[mood].name.toLowerCase()}`,
-      ),
+const erroDaIlustracao = (error) => {
+  if (error instanceof ApiError) {
+    if (error.status === 401)
+      return 'a sessão no servidor terminou — entra outra vez em Os meus dados';
+    if (error.status === 429) return 'já pediste muitas imagens seguidas — espera uns minutos';
+    if (error.status === 503) return 'o servidor não tem a chave da ilustração configurada';
+    return error.message;
+  }
+  if (error instanceof NetworkError) return 'não consegui falar com o servidor';
+  return (error && error.message) || 'não foi possível agora';
+};
+
+/**
+ * Ilustrar uma memória (§20): o texto da memória é o prompt da imagem.
+ * A imagem vem do servidor (Gemini), aparece aqui, e pode seguir como JPG
+ * ou entrar numa memória que já está no livro.
+ */
+function illustrate(ctx) {
+  const memorias = ctx.repo
+    .all('memories')
+    .slice()
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const porId = new Map(memorias.map((m) => [m.id, m]));
+  let imagem = null;
+  let urlAtual = null;
+
+  const campo = h('textarea', {
+    id: 'illustrar-texto',
+    name: 'texto',
+    rows: 6,
+    maxlength: 2000,
+    required: true,
+    placeholder: 'Escolhe uma memória em cima, ou escreve aqui a cena como a contarias.',
+  });
+  const escolha = h(
+    'select',
+    {
+      id: 'illustrar-memoria',
+      onchange: (evento) => {
+        const memoria = porId.get(evento.target.value);
+        if (memoria) campo.value = `${memoria.title}. ${memoria.narrative}`.slice(0, 2000);
+      },
+    },
+    h('option', { value: '' }, '— escrever as palavras de outra memória —'),
+    memorias.map((m) => h('option', { value: m.id }, m.title || 'Memória sem título')),
+  );
+  const estilo = h(
+    'select',
+    { id: 'illustrar-estilo' },
+    Object.entries(ESTILOS_ILUSTRACAO).map(([id, nome]) => h('option', { value: id }, nome)),
+  );
+  const palco = h('div.scene', {}, h('p.hint', {}, 'A imagem aparece aqui depois de a gerares.'));
+  const recado = h(
+    'p.hint',
+    {},
+    'A imagem é feita no servidor, a partir do texto. Nada é guardado lá.',
+  );
+  const erro = h('p.form-error', { role: 'alert' });
+
+  const descarregar = button(
+    'Descarregar JPG',
+    async () => {
+      const jpeg = await canvasToBlob(await fileToCanvas(imagem, 1400), 'image/jpeg', 0.9);
+      if (await saveFile('Ilustração.jpg', jpeg)) toast('Ilustração exportada.');
+    },
+    { kind: 'primary' },
+  );
+  const guardar = button('Pôr na memória', async () => {
+    const memoria = porId.get(escolha.value);
+    if (!imagem || !memoria) throw new Error('Escolhe primeiro a memória e gera a imagem.');
+    const antigo = memoria.imageId || '';
+    if (antigo) {
+      const ok = await confirmAction(
+        `“${memoria.title}” já tem uma imagem`,
+        'A imagem atual sai do livro e esta entra no lugar dela.',
+        'Substituir',
+      );
+      if (!ok) return;
+    }
+    const id = uid('img');
+    await ctx.repo.commit({
+      put: [['memories', { ...memoria, imageId: id }]],
+      putBlobs: [{ id, blob: imagem }],
+      removeBlobs: antigo ? [antigo] : [],
+    });
+    toast(`Imagem guardada em “${memoria.title}”.`);
+  });
+  descarregar.disabled = true;
+  guardar.disabled = true;
+
+  const mostrar = () => {
+    if (urlAtual) URL.revokeObjectURL(urlAtual);
+    urlAtual = imagem ? URL.createObjectURL(imagem) : null;
+    const memoria = porId.get(escolha.value);
+    palco.replaceChildren(
+      h('img', { src: urlAtual, alt: `Ilustração${memoria ? ` de “${memoria.title}”` : ''}` }),
+      memoria && h('p.hint', {}, `A partir de “${memoria.title}”.`),
     );
-  paint();
+    descarregar.disabled = false;
+    guardar.disabled = !escolha.value;
+  };
+
+  const gerar = button(
+    'Gerar a imagem',
+    async () => {
+      const api = ctx.sync.api();
+      const texto = campo.value.trim();
+      const falta = !api
+        ? 'Entra em Os meus dados: a imagem é feita no servidor.'
+        : texto.length < 12
+          ? 'Escreve a memória antes de pedir a imagem.'
+          : '';
+      if (falta) {
+        erro.textContent = falta;
+        throw new Error(falta);
+      }
+      gerar.disabled = true;
+      const rotulo = gerar.textContent;
+      gerar.textContent = 'A fazer a imagem…';
+      recado.textContent = 'Pode levar até um minuto.';
+      erro.textContent = '';
+      try {
+        const resposta = await api.illustrate({ texto, estilo: estilo.value });
+        const bytes = Uint8Array.from(atob(resposta.image), (c) => c.charCodeAt(0));
+        imagem = new Blob([bytes], { type: resposta.mimeType || 'image/png' });
+        mostrar();
+        recado.textContent = 'A imagem é feita no servidor, a partir do texto. Nada é guardado lá.';
+      } catch (e) {
+        erro.textContent = erroDaIlustracao(e);
+      } finally {
+        gerar.disabled = false;
+        gerar.textContent = rotulo;
+      }
+    },
+    { kind: 'primary' },
+  );
+
   return h(
     'section.sheet.tool',
     {},
     h('h2', {}, 'Ilustrar uma memória'),
-    h('p', {}, 'As tuas palavras geram uma paisagem única. As mesmas palavras dão sempre a mesma.'),
+    h(
+      'p',
+      {},
+      'A memória é o pedido da imagem: as palavras dela geram a cena. Escolhe uma memória do livro ou escreve as tuas.',
+    ),
     h(
       'div.columns',
       {},
-      field('Palavras da memória', {
-        required: true,
-        maxlength: 300,
-        oninput: (e) => {
-          text = e.target.value;
-          paint();
-        },
-      }),
-      field('Tom', {
-        as: 'select',
-        required: true,
-        options: Object.entries(MOOD_PALETTES).map(([id, p]) => [id, p.name]),
-        onchange: (e) => {
-          mood = e.target.value;
-          paint();
-        },
-      }),
+      h('div.field', {}, h('label', { for: 'illustrar-memoria' }, 'Memória do livro'), escolha),
+      h('div.field', {}, h('label', { for: 'illustrar-estilo' }, 'Estilo'), estilo),
     ),
-    stage,
     h(
-      'div.actions',
+      'div.field',
       {},
-      button(
-        'Exportar SVG',
-        async () => {
-          const source = new XMLSerializer().serializeToString(stage.firstElementChild);
-          if (await saveFile('Ilustração.svg', source, 'image/svg+xml'))
-            toast('Ilustração exportada.');
-        },
-        { kind: 'primary' },
+      h('label', { for: 'illustrar-texto' }, 'O que a imagem deve mostrar'),
+      campo,
+      h(
+        'p.hint',
+        {},
+        'Escolher uma memória traz o título e o texto dela para aqui; podes cortar o que não queres mostrar.',
       ),
     ),
+    h('div.actions', {}, gerar),
+    erro,
+    palco,
+    recado,
+    h('div.actions', {}, descarregar, guardar),
   );
 }
 
@@ -273,10 +367,10 @@ export function render(ctx) {
     pageHead('Estúdio', 'Trata fotografias, cria ilustrações e guarda recortes, sem saíres daqui.'),
     enhance(),
     restore(),
-    illustrate(),
+    illustrate(ctx),
     clippings(ctx),
     honesty(
-      'Tudo corre neste dispositivo e não usa inteligência artificial. Não repara rasgões nem lê texto de imagens.',
+      'As fotografias e os recortes correm neste dispositivo. A ilustração é a única coisa que sai daqui: o texto da memória vai ao servidor, a imagem volta, e nenhum dos dois fica guardado.',
     ),
   );
 }

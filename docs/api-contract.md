@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 2.0 (rev. 2026-12-27: §19 Ethical Will entregue por email — dois emails, link público de abertura e entrega na data) · **API version:** `v1` · **Data:** 2026-12-27
+> **Versão do contrato:** 2.1 (rev. 2026-12-27: §20 ilustração de uma memória — o texto da memória é o prompt) · **API version:** `v1` · **Data:** 2026-12-27
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), site público (`site/`), Livro Web público (browser), painel de administração (`app/` → `#admin`).
@@ -544,7 +544,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10).
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10). Ilustração (§20): `GEMINI_IMAGE_MODEL`, `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60000).
 
 ---
 
@@ -1418,4 +1418,38 @@ Na página **Ethical Will**: além de selar e abrir no dispositivo, o formulári
 
 ---
 
-*Este contrato (versão 2.0) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+## 20. Ilustração de uma memória — `POST /api/v1/illustrate`
+
+A memória é o pedido da imagem: o texto que o autor escreveu vai ao Gemini como prompt e a imagem volta ao browser. Não há prompt técnico para o autor inventar — há um estilo e as palavras dele.
+
+`POST /api/v1/illustrate` (Bearer de utilizador):
+
+```json
+{ "texto": "Estávamos os três no quintal quando a água subiu e o balde bateu na pedra.", "estilo": "aguarela" }
+```
+
+- `texto`: 12 a 2000 caracteres. É o texto da memória (título e narrativa), tal como aparece no livro.
+- `estilo`: `ilustracao` (omissão), `aguarela`, `fotografia`, `tinta`. O servidor acrescenta as regras fixas da casa: uma só cena, **sem texto nem letras na imagem**, sem rostos reconhecíveis de pessoas reais, sem logótipos.
+- Resposta `200`: `{ "image": "<base64>", "mimeType": "image/png" }`.
+
+**Nada é guardado no servidor**: nem o texto, nem a imagem. A conversão para JPG e a entrada na memória acontecem no dispositivo (§20.2).
+
+Modelo: `GEMINI_IMAGE_MODEL` (por omissão `gemini-2.5-flash-image`), tempo limite `ILLUSTRATE_GEMINI_TIMEOUT_MS` (60 s). Sem `GEMINI_API_KEY` a rota responde `503 illustrate_unavailable`.
+
+### 20.1 Erros
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `validation_error` | 422 | texto com menos de 12 ou mais de 2000 caracteres, estilo desconhecido |
+| `illustrate_unavailable` | 503 | servidor sem chave do Gemini |
+| `provider_timeout` | 504 | a imagem não ficou pronta dentro do tempo |
+| `provider_error` | 502 | o fornecedor recusou ou devolveu algo que não é imagem |
+| `rate_limited` | 429 | mais de 20 imagens por hora e por utilizador (`illustrate`) |
+
+### 20.2 Cliente
+
+No **Estúdio**, «Ilustrar uma memória»: escolher uma memória do livro (o título e o texto vêm para o campo, e podem ser cortados), escolher o estilo, «Gerar a imagem» (pede a conta ligada ao servidor). Depois a imagem pode ser **descarregada em JPG** (1400 px) ou **posta numa memória do livro** — a fotografia da memória passa a ser a ilustração, no mesmo blob do dispositivo usado para as fotografias; se a memória já tinha imagem, a antiga é substituída (com confirmação).
+
+---
+
+*Este contrato (versão 2.1) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

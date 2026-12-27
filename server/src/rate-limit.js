@@ -60,6 +60,8 @@ export const RATE_RULES = {
   collabTranscribe: { limit: 30, windowMs: 60 * 60 * 1000, scope: 'ip+share' },
   collabInvite: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'ip+share' },
   collabReview: { limit: 300, windowMs: 60 * 1000, scope: 'user' },
+  // Ilustração (§20): cada imagem é uma chamada paga ao Gemini — 20 por hora.
+  illustrate: { limit: 20, windowMs: 60 * 60 * 1000, scope: 'user' },
   // Ethical Will entregue por email (§19): abertura pública e reenvios.
   sealPublic: { limit: 60, windowMs: 60 * 60 * 1000, scope: 'ip' },
   sealCreate: { limit: 20, windowMs: 60 * 60 * 1000, scope: 'user' },

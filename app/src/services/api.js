@@ -234,6 +234,9 @@ export function createApi({
       }),
     sealRevoke: (id) => authed(`/seals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+    // Ilustração (§20): o texto da memória é o prompt; a imagem volta em base64.
+    illustrate: (body) => authed('/illustrate', { method: 'POST', body, timeoutMs: 120000 }),
+
     // Conversa segura (§17): o histórico vai no pedido e não fica guardado no servidor.
     conversar: (body) => authed('/conversa', { method: 'POST', body, timeoutMs: 90000 }),
 
