@@ -785,6 +785,99 @@ input[type='range'] {
   color: var(--ink-muted);
 }
 
+/* Início: a última memória em destaque, em capa grande, e as anteriores na estante. */
+.escritas {
+  display: grid;
+  gap: var(--s2);
+}
+
+.destaque {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: var(--s3);
+  align-items: start;
+  margin: var(--s2) 0 var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.destaque__capa {
+  max-width: 11rem;
+}
+
+.destaque__capa .capa-memoria {
+  box-shadow:
+    0 16px 26px -14px rgba(43, 33, 24, 0.6),
+    0 2px 4px rgba(43, 33, 24, 0.22);
+}
+
+.destaque__texto {
+  display: grid;
+  gap: var(--s1);
+  align-content: start;
+}
+
+.destaque__olho {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem var(--s2);
+  margin: 0;
+  font: 600 0.6rem / 1.3 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold-deep);
+}
+
+.destaque h3 {
+  margin: 0;
+  font: 400 clamp(1.15rem, 1rem + 0.7vw, 1.5rem) / 1.22 var(--serif);
+}
+
+.destaque h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.destaque h3 a:hover,
+.destaque h3 a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.destaque__trecho {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.escritas .estante {
+  margin-top: 0;
+}
+
+.destaque__texto .btn {
+  justify-self: start;
+  margin-top: var(--s1);
+}
+
+@media (max-width: 44rem) {
+  .destaque {
+    grid-template-columns: 1fr;
+  }
+
+  .destaque__capa {
+    max-width: 9rem;
+  }
+
+  /* Empilhado, a capa já diz a etapa e o título: repeti-los seria dizer duas vezes. */
+  .destaque__olho,
+  .destaque h3 {
+    display: none;
+  }
+}
+
 /* Listas */
 .memories,
 .records {
@@ -1078,12 +1171,13 @@ button.chip:focus-visible span {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -1;
+  /* Acima da fotografia (que está em -1) e abaixo do texto (z-index 1). */
+  z-index: 0;
   background: linear-gradient(
     180deg,
-    rgba(12, 14, 12, 0.3) 0%,
-    rgba(12, 14, 12, 0.55) 46%,
-    rgba(10, 12, 10, 0.9) 100%
+    rgba(12, 14, 12, 0.42) 0%,
+    rgba(12, 14, 12, 0.62) 46%,
+    rgba(10, 12, 10, 0.92) 100%
   );
 }
 

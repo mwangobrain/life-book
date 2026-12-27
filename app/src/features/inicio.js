@@ -1,10 +1,17 @@
-/** Início: a régua da vida, números e memórias recentes. */
-import { h, live } from '../ui/dom.js';
-import { linkButton, memoryItem, empty } from '../ui/components.js';
+/**
+ * Início: a régua da vida, números e as memórias escritas há pouco.
+ *
+ * As memórias recentes seguem a linguagem das prateleiras: a última em capa grande, com
+ * o princípio da narrativa, e as anteriores na estante. A capa é a mesma peça da linha
+ * do tempo e da busca, por isso a fotografia e a cor da etapa vêm sempre iguais.
+ */
+import { h } from '../ui/dom.js';
+import { linkButton, empty } from '../ui/components.js';
+import { memoryCover, loadCoverPhotos } from '../ui/memory-cover.js';
 import { STAGES } from '../core/constants.js';
-import { lifeStats } from '../core/memories.js';
+import { lifeStats, quandoAconteceu } from '../core/memories.js';
 import { ageAt, stageForAge, zodiacFor } from '../core/dates.js';
-import { byDateDesc, plural } from '../core/text.js';
+import { byDateDesc, excerpt, plural } from '../core/text.js';
 import { hashFor } from '../core/router.js';
 
 /** Régua proporcional às idades, com uma marca por memória e a posição de hoje. */
@@ -42,8 +49,45 @@ function lifeRuler(memories, age) {
   );
 }
 
+/** Quantas capas entram na estante do Início, além da que está em destaque. */
+const NA_ESTANTE = 6;
+
+/** A última memória em capa grande, com o princípio da narrativa ao lado. */
+function emDestaque(memoria) {
+  const etapa = STAGES.find((e) => e.id === memoria.stage) || STAGES[0];
+  const quando = quandoAconteceu(memoria);
+  return h(
+    'div.destaque',
+    {},
+    h('div.destaque__capa', {}, memoryCover(memoria, { etapa })),
+    h(
+      'div.destaque__texto',
+      {},
+      h('p.destaque__olho', {}, h('span', {}, etapa.name), quando && h('span', {}, quando)),
+      h('h3', {}, h('a', { href: hashFor('busca', { memoria: memoria.id }) }, memoria.title)),
+      h('p.destaque__trecho', {}, excerpt(memoria.narrative, 220)),
+      linkButton('Reler a memória', 'busca', { memoria: memoria.id }, 'quiet'),
+    ),
+  );
+}
+
 export function render(ctx) {
-  return live(ctx, () => {
+  const area = h('div.inicio');
+  /** Endereços das fotografias das capas, libertados a cada pintura e ao sair. */
+  let urls = [];
+
+  const esquecerImagens = () => {
+    urls.forEach((url) => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* já libertado */
+      }
+    });
+    urls = [];
+  };
+
+  function bloco() {
     const profile = ctx.repo.profile();
     const memories = ctx.repo.all('memories').sort(byDateDesc);
     const age = ageAt(profile.birthDate) || 0;
@@ -55,6 +99,8 @@ export function render(ctx) {
       profile.maritalStatus,
       zodiac && `${zodiac.symbol}\uFE0E ${zodiac.name}`,
     ].filter(Boolean);
+    const ultimas = memories.slice(0, NA_ESTANTE + 1);
+    const resto = ultimas.slice(1);
     return [
       h(
         'header.hero',
@@ -86,14 +132,29 @@ export function render(ctx) {
       ),
       memories.length
         ? h(
-            'section',
+            'section.escritas',
             {},
             h('h2', {}, 'Escritas há pouco'),
-            h(
-              'ul.memories',
-              {},
-              memories.slice(0, 4).map((m) => memoryItem(m)),
-            ),
+            emDestaque(ultimas[0]),
+            resto.length > 0 &&
+              h(
+                'div.estante.estante--memorias',
+                {},
+                h(
+                  'ul.estante__prateleira',
+                  {},
+                  resto.map((memoria) =>
+                    h(
+                      'li.estante-livro.estante-memoria',
+                      {},
+                      memoryCover(memoria, {
+                        etapa: STAGES.find((e) => e.id === memoria.stage) || STAGES[0],
+                      }),
+                      h('span.estante-livro__tabua', { 'aria-hidden': 'true' }),
+                    ),
+                  ),
+                ),
+              ),
           )
         : h(
             'section',
@@ -105,5 +166,16 @@ export function render(ctx) {
             ),
           ),
     ];
-  });
+  }
+
+  const pintar = () => {
+    esquecerImagens();
+    area.replaceChildren(...bloco().flat(Infinity).filter(Boolean));
+    loadCoverPhotos(ctx, area, urls);
+  };
+
+  ctx.onLeave(ctx.repo.subscribe(pintar));
+  ctx.onLeave(esquecerImagens);
+  pintar();
+  return area;
 }
