@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestServer, registerUser } from './helpers.js';
 import { ESTILOS, promptDeIlustracao } from '../src/ilustrar/index.js';
+import { ProviderError } from '../src/vida/providers.js';
 
 /** Desenhador falso: guarda os prompts e devolve uma imagem minúscula. */
 const fakeDesenhador = () => {
@@ -98,6 +99,27 @@ test('Ilustração: sem chave do Gemini a rota diz o que falta', async () => {
     });
     assert.equal(res.status, 503);
     assert.equal(res.body.error.code, 'illustrate_unavailable');
+  } finally {
+    await srv.stop();
+  }
+});
+
+test('Ilustração: quota do fornecedor não é apresentada como falha passageira', async () => {
+  const srv = await startTestServer({
+    ilustrarProviders: {
+      desenhar: async () => {
+        throw new ProviderError('http', 429, 'quota do modelo de imagens');
+      },
+    },
+  });
+  try {
+    const user = await registerUser(srv);
+    const res = await srv.request('POST', '/illustrate', {
+      token: user.accessToken,
+      body: { texto: 'A bicicleta azul que aprendi a andar sem rodinhas, no quintal de trás.' },
+    });
+    assert.equal(res.status, 503);
+    assert.equal(res.body.error.code, 'illustrate_quota');
   } finally {
     await srv.stop();
   }

@@ -1442,6 +1442,7 @@ Modelo: `GEMINI_IMAGE_MODEL` (por omissão `gemini-2.5-flash-image`), tempo limi
 |---|---|---|
 | `validation_error` | 422 | texto com menos de 12 ou mais de 2000 caracteres, estilo desconhecido |
 | `illustrate_unavailable` | 503 | servidor sem chave do Gemini |
+| `illustrate_quota` | 503 | o modelo de imagens está sem quota no fornecedor (não é falha passageira) |
 | `provider_timeout` | 504 | a imagem não ficou pronta dentro do tempo |
 | `provider_error` | 502 | o fornecedor recusou ou devolveu algo que não é imagem |
 | `rate_limited` | 429 | mais de 20 imagens por hora e por utilizador (`illustrate`) |

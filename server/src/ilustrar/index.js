@@ -38,6 +38,15 @@ function mapaDeErro(error) {
     if (error.kind === 'timeout') {
       return errors.providerTimeout('A imagem demorou demasiado a ser feita. Tenta outra vez.');
     }
+    if (error.status === 429) {
+      // Quota do modelo de imagens: não é passageiro nem culpa de quem pede.
+      return new ApiError(
+        503,
+        'illustrate_quota',
+        'O serviço de imagens está sem quota neste momento. A imagem não foi feita.',
+        { status: 429 },
+      );
+    }
     return new ApiError(
       502,
       'provider_error',
