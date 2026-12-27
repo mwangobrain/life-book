@@ -5,17 +5,54 @@ activar. Valores em USD salvo indicação; câmbio de trabalho: **1 USD ≈ 1.00
 
 Última revisão: 2026-12-27.
 
-## 1. Já a pagar (mensal)
+## 0. Regra de alojamento
+
+Decidido em 27/12/2026: **em produção nada corre no plano gratuito.** O plano gratuito do Render
+serve só para desenvolvimento e demonstrações (adormece e apaga o disco a cada deploy). Em
+produção: serviços pagos, disco persistente e cópias de segurança. O espaço de sincronização dos
+pacotes fica como está — 1 / 5 / 20 GB (Essencial / Família / Arquivo).
+
+## 1. Infraestrutura de produção (mensal)
 
 | Serviço | Para quê | Custo | Estado |
 |---|---|---|---|
-| Render Web Service (API) | servidor da API | 7 USD/mês (Starter) | a pagar — o plano gratuito adormece e apaga a base a cada deploy |
-| Render Postgres | base de dados | 6 USD/mês | a pagar |
-| Domínio `.com` | endereço do produto | ~12 USD/ano | a pagar |
+| Render Web Service — API | servidor da API (`livro-vivo-api`) | 7 USD/mês (Starter, 512 MB); 25 USD/mês (2 GB) quando a carga pedir | a contratar quando o desenvolvimento fechar |
+| Render disco persistente | base SQLite, ficheiros cifrados (§28), chaves de licença, comprovativos; mínimo 1 GB | 0,25 USD/GB/mês | **obrigatório** — sem disco, base e ficheiros desaparecem no deploy |
+| Render Static Site — app e site | app (`livro-vivo-app`) e site público (`livro-vivo-site`) | 0 | feito |
+| Domínio `.com` | endereço do produto | ~12 USD/ano (≈ 1 USD/mês) | a pagar |
+| Cópias de segurança | cópia diária do disco para fora do Render | R2 a 0,015 USD/GB/mês, ou o destino que se escolher | a decidir com o disco |
 | Resend (email) | agradecimentos, convites, credenciais, cartas | 0 → 20 USD/mês (3.000 → 50.000 emails) | depende do volume |
 | Tavily (pesquisa) | Vida Digital | 0,008 USD por crédito (4 por pesquisa) | por uso |
 | Gemini (texto) | Vida Digital, livros, conversa, voz | 0,25 / 1,50 USD por milhão de tokens (Flash) | por uso |
-| Cloudflare R2 (media) | fotografias e áudio fora do dispositivo | 0,015 USD/GB, sem custo de saída | quando ligado |
+
+**Base de dados:** hoje é SQLite no disco do serviço — não precisa de Postgres gerido. Um Postgres
+(6 USD/mês + 0,30 USD/GB) só passa a fazer sentido se for preciso mais de uma instância da API; um
+serviço com disco persistente não escala para várias instâncias.
+
+**Ficheiros (§28):** ficam no disco do servidor, cifrados no dispositivo. O disco é simples, mas
+prende a API a uma instância e cresce a 0,25 USD/GB. O Cloudflare R2 custa 0,015 USD/GB e não cobra
+saída — passa a compensar quando o volume de ficheiros crescer (a partir de algumas centenas de GB,
+ou quando houver mais de uma instância). Exige alteração no servidor, que ainda não está feita.
+
+### 1.1 Conta de arranque (sem consumo de IA)
+
+| Rubrica | USD/mês |
+|---|---|
+| API Starter | 7,00 |
+| Disco 5 GB (base + primeiros ficheiros) | 1,25 |
+| Domínio | 1,00 |
+| **Total fixo** | **9,25** (≈ 9.250 Kz) |
+| Resend (se sair do gratuito) | até 20,00 |
+
+Ou seja: **9–29 USD/mês (≈ 9.000–29.000 Kz)** de infraestrutura fixa, mais o consumo variável de
+Tavily e Gemini da secção 3.
+
+### 1.2 Disco: quanto é preciso
+
+O pior caso é o disco cheio: um cliente no Arquivo pode guardar 20 GB. Como referência, 100 clientes
+com o Arquivo cheio são 2.000 GB (500 USD/mês em disco do Render — aí o R2 é obrigatório). Para
+arrancar, 5 GB chegam: a base é pequena e as quotas só enchem com uso real. Vigiar o espaço em
+`Os meus dados → Ficheiros` e no painel do Render, e subir o disco antes de 80% de ocupação.
 
 ## 2. Pendente de activar
 
