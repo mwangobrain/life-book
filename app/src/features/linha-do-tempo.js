@@ -8,30 +8,15 @@
  */
 import { h } from '../ui/dom.js';
 import { pageHead, linkButton } from '../ui/components.js';
+import { memoryCover, loadCoverPhotos } from '../ui/memory-cover.js';
 import { STAGES } from '../core/constants.js';
-import { memoriesForStage, emotionCounts, quandoAconteceu } from '../core/memories.js';
+import { memoriesForStage, emotionCounts } from '../core/memories.js';
 import { ageAt, stageForAge } from '../core/dates.js';
 import { joinList, plural } from '../core/text.js';
 import { hashFor } from '../core/router.js';
 
 /** Capas por prateleira: o resto fica a um clique, para a página não pesar. */
 const POR_PRATELEIRA = 15;
-
-/** Primeira letra do título, para a capa desenhada. */
-function inicial(titulo) {
-  const letra = String(titulo || '')
-    .trim()
-    .charAt(0);
-  return letra ? letra.toUpperCase() : '·';
-}
-
-/** O que se escreve em baixo na capa: a data em que aconteceu, ou o ano em que foi escrita. */
-function dataDaCapa(memoria) {
-  const acontecida = quandoAconteceu(memoria);
-  if (acontecida) return acontecida;
-  const ano = String(memoria.date || '').slice(0, 4);
-  return ano ? `escrita em ${ano}` : 'sem data';
-}
 
 export function render(ctx) {
   const perfil = ctx.repo.profile() || {};
@@ -52,44 +37,6 @@ export function render(ctx) {
     });
     urls = [];
   };
-
-  /** Onde está a fotografia desta memória: a do acervo, ou o fotograma do vídeo. */
-  function fotogramaDa(memoria) {
-    if (memoria.imageId) return memoria.imageId;
-    if (!memoria.videoId) return '';
-    const video = ctx.repo.all('videos').find((v) => v.id === memoria.videoId);
-    return (video && video.posterId) || '';
-  }
-
-  /**
-   * Uma capa: fotografia quando há, senão o desenho da etapa com a inicial ao fundo.
-   * A fotografia entra depois da pintura, porque vem de um blob.
-   */
-  function capaDaMemoria(memoria, etapa) {
-    const imagemId = fotogramaDa(memoria);
-    return h(
-      'a.capa-memoria',
-      {
-        href: hashFor('busca', { memoria: memoria.id }),
-        'data-etapa': memoria.stage,
-        'aria-label': `Abrir a memória “${memoria.title}”`,
-      },
-      imagemId &&
-        h('span.capa-memoria__imagem', {
-          'data-imagem': imagemId,
-          'data-alt': `Fotografia de “${memoria.title}”`,
-        }),
-      h('span.capa-memoria__letra', { 'aria-hidden': 'true' }, inicial(memoria.title)),
-      h('span.capa-memoria__etapa', {}, etapa.name),
-      h('span.capa-memoria__titulo', {}, memoria.title),
-      h(
-        'span.capa-memoria__pe',
-        {},
-        h('span.capa-memoria__data', {}, dataDaCapa(memoria)),
-        memoria.source === 'colaboracao' && h('span.capa-memoria__marca', {}, 'De um colaborador'),
-      ),
-    );
-  }
 
   /** Uma prateleira por etapa: o título, o que já se sabe dela e as capas. */
   function prateleira(etapa, memorias) {
@@ -119,7 +66,7 @@ export function render(ctx) {
                 h(
                   'li.estante-livro.estante-memoria',
                   {},
-                  capaDaMemoria(memoria, etapa),
+                  memoryCover(memoria, { etapa, repo: ctx.repo }),
                   h('span.estante-livro__tabua', { 'aria-hidden': 'true' }),
                 ),
               ),
@@ -175,31 +122,10 @@ export function render(ctx) {
     ];
   }
 
-  /** As fotografias das capas entram depois da pintura, cada uma à sua velocidade. */
-  function carregarFotografias() {
-    if (!ctx.repo.blob) return;
-    [...area.querySelectorAll('[data-imagem]')].forEach((no) => {
-      const id = no.dataset.imagem;
-      Promise.resolve(ctx.repo.blob(id))
-        .then((blob) => {
-          if (!blob) return undefined;
-          const url = URL.createObjectURL(blob);
-          urls.push(url);
-          const capa = no.closest('.capa-memoria');
-          no.append(h('img', { src: url, alt: no.dataset.alt || 'Fotografia da memória' }));
-          if (capa) capa.classList.add('capa-memoria--foto');
-          return undefined;
-        })
-        .catch(() => {
-          /* sem fotografia deste lado: a capa desenhada fica */
-        });
-    });
-  }
-
   const pintar = () => {
     esquecerImagens();
     area.replaceChildren(...bloco().flat(Infinity).filter(Boolean));
-    carregarFotografias();
+    loadCoverPhotos(ctx, area, urls);
   };
 
   const assinar = ctx.repo.subscribe(pintar);

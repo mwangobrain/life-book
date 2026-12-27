@@ -101,3 +101,4 @@ Sem renovação automática: a licença vale um ano (ou um mês) e a app avisa a
 Alterações que não mexem na conta, registadas para a lista não perder o fio:
 
 - 2026-12-27 — Linha do tempo em estantes: uma prateleira por etapa (Infância a Maturidade) e uma capa por memória. A capa usa a fotografia do acervo ou o fotograma do vídeo; sem eles, é desenhada no dispositivo (cor da etapa e a inicial do título). Nenhuma chamada a serviços pagos.
+- 2026-12-27 — Busca em estantes: os resultados aparecem em capas agrupadas por etapa, com o trecho que casou debaixo de cada capa (a palavra procurada marcada). A capa é a mesma peça da linha do tempo (`app/src/ui/memory-cover.js`) — fotografia, fotograma do vídeo ou capa desenhada. Sem custo novo.

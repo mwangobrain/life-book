@@ -252,7 +252,7 @@ await step('bens com fotografia', async () => {
 await step('busca e edição', async () => {
   await go(page, 'busca?q=benguela');
   await sees(page, '1 memória encontrada');
-  await click(page, 'A bicicleta azul', '.memories');
+  await page.click('[aria-label="Abrir a memória “A bicicleta azul”"]');
   await sees(page, 'Voltar à busca');
   await shot(page, 'memoria');
   await click(page, 'Editar', '#main');

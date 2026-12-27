@@ -975,6 +975,29 @@ button.chip:focus-visible span {
   margin-inline: -0.35rem;
 }
 
+/* Resultados da busca: capa mais larga e o trecho que casou por baixo da tábua. */
+.estante-memoria--resultado {
+  width: 11.5rem;
+}
+
+.resultado-trecho {
+  margin: 0.15rem 0 0;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.resultado-trecho mark {
+  padding: 0 0.05em;
+  border-radius: 2px;
+  background: var(--sand);
+  color: var(--ink);
+}
+
 /* A capa: cor da etapa, fotografia quando existe, título a mandar. */
 .capa-memoria {
   --capa-alto: #31624c;
@@ -2165,6 +2188,25 @@ dialog > div:not(.actions) {
   .estante__prateleira {
     grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
     gap: var(--s2) 0;
+  }
+
+  /* Na busca, a prateleira corre para o lado: as capas mantêm o tamanho e o
+     trecho fica legível, em vez de encolherem para caberem duas por linha. */
+  .estante--resultados {
+    display: block;
+  }
+
+  .estante--resultados .estante__prateleira {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.4rem;
+    scroll-snap-type: x proximity;
+  }
+
+  .estante--resultados .estante-memoria--resultado {
+    width: 10rem;
+    max-width: none;
+    scroll-snap-align: start;
   }
 }
 
