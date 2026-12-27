@@ -811,35 +811,94 @@ export function render(ctx) {
     );
   }
 
-  function cartaoCategoria(categoria) {
+  /** A categoria em capa genérica: sem título de livro, é a promessa do que se pode escrever. */
+  function capaCategoria(categoria) {
+    const [alto, baixo] = capaDe(categoria.id);
+    const abrir = () => detalheDaCategoria(categoria);
     return h(
-      'li.categoria',
+      'li.categoria.estante-livro',
       {},
-      h('h3', {}, categoria.nome),
-      h('p', {}, categoria.descricao),
       h(
-        'p.meta',
-        {},
-        h('span', {}, `Para ${categoria.publico}`),
-        categoria.privado && h('span.badge', { 'data-estado': 'privado' }, 'Privado'),
-        categoria.ficcao && h('span.badge', { 'data-estado': 'ficcao' }, 'Ficção'),
-      ),
-      h(
-        'ol.estrutura',
-        {},
-        categoria.estrutura.map((parte) =>
-          h('li', {}, h('strong', {}, parte.titulo), ` — ${parte.proposito}`),
+        'div.capa.capa--categoria',
+        { style: { '--capa-alto': alto, '--capa-baixo': baixo } },
+        h('button.capa__alvo', {
+          type: 'button',
+          // O alvo cobre a capa: um clique abre o detalhe; o rato em cima mostra a sinopse.
+          'aria-label': `Ver a categoria ${categoria.nome}`,
+          onclick: abrir,
+        }),
+        h('span.capa__colecao', {}, categoria.privado ? 'Diário privado' : 'Coleção'),
+        h('span.capa__titulo', {}, categoria.nome),
+        h('span.capa__filete', { 'aria-hidden': 'true' }),
+        h(
+          'span.capa__pe',
+          {},
+          h('span.capa__autor', {}, `Para ${categoria.publico}`),
+          h('span.capa__marca', {}, 'Por escrever'),
         ),
+        h(
+          'div.capa__info',
+          {},
+          h('span.capa__info-titulo', {}, categoria.nome),
+          h('p.capa__descricao', {}, categoria.descricao),
+          h(
+            'button.btn.primary',
+            {
+              type: 'button',
+              onclick: (evento) => {
+                evento.stopPropagation();
+                criarLivroDe(categoria);
+              },
+            },
+            'Criar este livro',
+          ),
+        ),
+        h('span.capa__moldura', { 'aria-hidden': 'true' }),
       ),
-      button(
-        'Criar este livro',
-        () => {
-          tela = { nome: 'assistente', categoria };
-          pintar();
-        },
-        { kind: 'primary' },
-      ),
+      h('span.estante-livro__tabua', { 'aria-hidden': 'true' }),
     );
+  }
+
+  /** O detalhe da categoria: a sinopse, o público, o índice proposto e o botão de criar. */
+  async function detalheDaCategoria(categoria) {
+    await dialog(`Começar “${categoria.nome}”`, (close) => {
+      const fechar = h('button.btn', { type: 'button', onclick: () => close() }, 'Fechar');
+      const criar = h(
+        'button.btn.primary',
+        {
+          type: 'button',
+          onclick: () => {
+            close();
+            criarLivroDe(categoria);
+          },
+        },
+        'Criar este livro',
+      );
+      return [
+        h('p.preto', {}, categoria.descricao),
+        h(
+          'p.meta',
+          {},
+          h('span', {}, `Para ${categoria.publico}`),
+          categoria.privado && h('span.badge', { 'data-estado': 'privado' }, 'Privado'),
+          categoria.ficcao && h('span.badge', { 'data-estado': 'ficcao' }, 'Ficção'),
+        ),
+        h('h3', {}, 'O que este livro leva dentro'),
+        h(
+          'ol.estrutura',
+          {},
+          categoria.estrutura.map((parte) =>
+            h('li', {}, h('strong', {}, parte.titulo), ` — ${parte.proposito}`),
+          ),
+        ),
+        h('div.actions', {}, criar, fechar),
+      ];
+    });
+  }
+
+  function criarLivroDe(categoria) {
+    tela = { nome: 'assistente', categoria };
+    pintar();
   }
 
   /**
@@ -961,7 +1020,16 @@ export function render(ctx) {
           h('div.estante', {}, h('ul.estante__prateleira', {}, livros.map(linhaLivro))),
         ],
         h('h2', {}, 'Categorias'),
-        h('ul.categorias', {}, categorias.map(cartaoCategoria)),
+        h(
+          'p.hint',
+          {},
+          'Doze livros por escrever. Passa o cursor sobre a capa para ver o que conta cada um, ou abre-a para começar.',
+        ),
+        h(
+          'div.estante.estante--categorias',
+          {},
+          h('ul.estante__prateleira', {}, categorias.map(capaCategoria)),
+        ),
       ],
     ];
   }

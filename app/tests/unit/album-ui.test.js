@@ -211,7 +211,7 @@ describe('Álbum ilustrado: assistente', () => {
     const api = apiFalsa();
     const ctx = contexto({ api, blobs: { img1: new Blob(['a']), img2: new Blob(['b']) } });
     const node = await montar(ctx);
-    cartao(node, 'Álbum ilustrado').querySelector('button').click();
+    cartao(node, 'Álbum ilustrado').querySelector('.capa__info .btn').click();
     await esperar();
 
     const formulario = node.querySelector('form');
@@ -229,7 +229,7 @@ describe('Álbum ilustrado: assistente', () => {
     const api = apiFalsa();
     const ctx = contexto({ api });
     const node = await montar(ctx);
-    cartao(node, 'Álbum ilustrado').querySelector('button').click();
+    cartao(node, 'Álbum ilustrado').querySelector('.capa__info .btn').click();
     await esperar();
 
     node.querySelector('form').dispatchEvent(new Event('submit'));
@@ -245,7 +245,7 @@ describe('Álbum ilustrado: assistente', () => {
   it('as outras categorias não ganham o passo das fotografias', async () => {
     const api = apiFalsa();
     const node = await montar(contexto({ api }));
-    cartao(node, 'Memórias para os netos').querySelector('button').click();
+    cartao(node, 'Memórias para os netos').querySelector('.capa__info .btn').click();
     await esperar();
     expect(node.querySelector('[name="fotos"]')).toBeNull();
     expect(node.textContent).not.toContain('Fotografias do acervo');
@@ -255,7 +255,7 @@ describe('Álbum ilustrado: assistente', () => {
     const api = apiFalsa();
     const ctx = contexto({ api, blobs: { img1: new Blob(['a']), img2: new Blob(['b']) } });
     const node = await montar(ctx);
-    cartao(node, 'Álbum ilustrado').querySelector('button').click();
+    cartao(node, 'Álbum ilustrado').querySelector('.capa__info .btn').click();
     await esperar();
 
     const formulario = node.querySelector('form');

@@ -1462,7 +1462,7 @@ dialog > div:not(.actions) {
   line-height: 1.2;
   overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 5;
+  -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1487,6 +1487,145 @@ dialog > div:not(.actions) {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--gold);
+}
+
+/* Capa de categoria: genérica, com moldura e filete; a sinopse só com o cursor */
+.capa--categoria {
+  cursor: pointer;
+}
+
+.capa__alvo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.capa__alvo:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.capa__moldura {
+  position: absolute;
+  inset: 0.45rem;
+  z-index: 3;
+  pointer-events: none;
+  border: 1px solid rgba(253, 248, 238, 0.22);
+  border-radius: 1px;
+}
+
+.capa__filete {
+  position: relative;
+  display: block;
+  height: 1px;
+  margin: 0.35rem 0;
+  background: linear-gradient(90deg, transparent, rgba(193, 154, 75, 0.95), transparent);
+}
+
+.capa__filete::after {
+  content: '◆';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -55%);
+  font-size: 0.42rem;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.capa--categoria .capa__titulo {
+  font-size: clamp(1rem, 0.88rem + 0.4vw, 1.2rem);
+  letter-spacing: -0.01em;
+}
+
+.capa--categoria .capa__autor {
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
+  text-transform: none;
+  color: rgba(253, 248, 238, 0.7);
+}
+
+/* Ao passar o cursor, o texto da capa apaga-se e entra a sinopse: uma coisa de cada vez. */
+.capa--categoria .capa__colecao,
+.capa--categoria .capa__titulo,
+.capa--categoria .capa__pe,
+.capa--categoria .capa__filete {
+  transition: opacity 180ms ease;
+}
+
+.capa--categoria:hover .capa__colecao,
+.capa--categoria:hover .capa__titulo,
+.capa--categoria:hover .capa__pe,
+.capa--categoria:hover .capa__filete,
+.capa--categoria:focus-within .capa__colecao,
+.capa--categoria:focus-within .capa__titulo,
+.capa--categoria:focus-within .capa__pe,
+.capa--categoria:focus-within .capa__filete {
+  opacity: 0;
+}
+
+.capa__info {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  align-content: end;
+  gap: 0.5rem;
+  padding: 1.1rem 0.85rem;
+  border-radius: inherit;
+  background: linear-gradient(
+    170deg,
+    rgba(10, 12, 10, 0.72) 0%,
+    rgba(10, 12, 10, 0.9) 55%,
+    rgba(8, 10, 8, 0.96) 100%
+  );
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.capa__info-titulo {
+  font-family: var(--serif);
+  font-size: 1rem;
+  line-height: 1.2;
+  color: var(--paper);
+}
+
+.capa:hover .capa__info,
+.capa:focus-within .capa__info {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.capa__descricao {
+  margin: 0;
+  font: 0.76rem / 1.38 var(--sans);
+  color: rgba(253, 248, 238, 0.9);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.capa__info .btn {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.76rem;
+  justify-self: start;
+}
+
+/* Sem cursor (telemóvel): a sinopse não cabe em cima da capa — tocar abre o detalhe. */
+@media (hover: none) {
+  .capa__info {
+    display: none;
+  }
 }
 
 @media (max-width: 30rem) {

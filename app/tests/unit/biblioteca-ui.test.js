@@ -22,7 +22,7 @@ vi.mock('../../src/core/crypto.js', () => ({
 
 import { render } from '../../src/features/biblioteca.js';
 import { ApiError } from '../../src/services/api.js';
-import { toast } from '../../src/ui/feedback.js';
+import { dialog, toast } from '../../src/ui/feedback.js';
 import { sealText } from '../../src/core/crypto.js';
 
 const CATEGORIAS = [
@@ -197,16 +197,27 @@ beforeEach(() => {
 });
 
 describe('Biblioteca: ecrã e assistente', () => {
-  it('mostra as 12 categorias em cartões e os livros já criados', async () => {
+  it('mostra as categorias em capas genéricas e os livros já criados na estante', async () => {
     const api = apiFalsa();
     const node = await montar(contexto({ api }));
     expect(node.textContent).toContain('Memórias para os netos');
     expect(node.textContent).toContain('Diário privado');
     expect(node.textContent).toContain('Para os netos');
     expect(node.querySelectorAll('li.categoria')).toHaveLength(2);
-    expect(node.textContent).toContain('Privado');
     expect(api.booksCategories).toHaveBeenCalled();
     expect(api.books).toHaveBeenCalled();
+
+    // A sinopse vive na capa (aparece com o cursor) e a capa abre o detalhe.
+    const capa = node.querySelector('.estante--categorias .capa--categoria');
+    expect(capa.textContent).toContain('A vida contada a crianças.');
+    expect(capa.textContent).toContain('Por escrever');
+    expect(capa.querySelector('.capa__info .btn').textContent).toBe('Criar este livro');
+    capa.querySelector('.capa__alvo').click();
+    await esperar();
+    expect(dialog).toHaveBeenCalledWith(
+      expect.stringContaining('Memórias para os netos'),
+      expect.any(Function),
+    );
   });
 
   it('os livros aparecem como capas em estante, com a cor da categoria', async () => {
