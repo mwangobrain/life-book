@@ -246,7 +246,11 @@ function listaLimites(pacote) {
     );
   if (limites.cartasEmail)
     lista.append(
-      linhaLimite(`${plural(limites.cartasEmail, 'carta', 'cartas')} entregues por email`),
+      linhaLimite(
+        limites.cartasEmail === 1
+          ? '1 carta entregue por email'
+          : `${limites.cartasEmail} cartas entregues por email`,
+      ),
     );
   return lista;
 }
