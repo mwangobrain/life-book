@@ -240,7 +240,7 @@ export async function render(ctx) {
     {},
     pageHead(
       'Ethical Will',
-      'Uma carta com o que queres deixar dito. Só abre com a palavra-passe do envelope.',
+      'Uma carta com o que queres deixar dito. Só abre com a palavra-passe do envelope — aqui ou no browser de quem a recebe.',
     ),
     live(ctx, () => {
       const seals = ctx.repo.all('seals').sort((a, b) => b.sealedAt.localeCompare(a.sealedAt));
