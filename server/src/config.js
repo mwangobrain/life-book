@@ -80,6 +80,9 @@ export function loadConfig(env = process.env) {
     collabLinkDays: intOr(env.COLLAB_LINK_DAYS, 60),
     collabMaxFileBytes: intOr(env.COLLAB_MAX_FILE_BYTES, 5 * 1024 * 1024),
 
+    // Ethical Will por email (§19): verificação das cartas vencidas de quanto em quanto tempo.
+    sealsCheckMinutes: intOr(env.SEALS_CHECK_MINUTES, 10),
+
     // Camada comercial (§15): pedidos, comprovativos e entrega de credenciais.
     comprovativosDir: path.resolve(
       ROOT_DIR,

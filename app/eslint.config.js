@@ -26,7 +26,7 @@ export default [
   },
   {
     // Editor público da colaboração (§18): página autónoma, fora da aplicação.
-    files: ['colab.js'],
+    files: ['colab.js', 'envelope.js'],
     languageOptions: { ecmaVersion: 2020, sourceType: 'module', globals: globals.browser },
   },
   {

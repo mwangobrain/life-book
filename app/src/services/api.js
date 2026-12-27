@@ -222,6 +222,18 @@ export function createApi({
         body: { decision },
       }),
 
+    // Ethical Will por email (§19): o envelope cifrado vai ao servidor; a palavra-passe
+    // viaja para o destinatário e não fica guardada.
+    sealCreate: (body) => authed('/seals', { method: 'POST', body, timeoutMs: 60000 }),
+    seals: async () => (await authed('/seals')).seals,
+    sealWelcome: (id, password) =>
+      authed(`/seals/${encodeURIComponent(id)}/welcome`, {
+        method: 'POST',
+        body: { password },
+        timeoutMs: 60000,
+      }),
+    sealRevoke: (id) => authed(`/seals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
     // Conversa segura (§17): o histórico vai no pedido e não fica guardado no servidor.
     conversar: (body) => authed('/conversa', { method: 'POST', body, timeoutMs: 90000 }),
 

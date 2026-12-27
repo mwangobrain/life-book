@@ -25,6 +25,7 @@ import * as bookIaRoutes from './routes/books.js';
 import * as vozRoutes from './routes/voz.js';
 import * as conversaRoutes from './routes/conversa.js';
 import * as collabRoutes from './routes/collab.js';
+import * as sealRoutes from './routes/seals.js';
 import * as comercialRoutes from './routes/comercial.js';
 import * as adminComercialRoutes from './routes/admin-comercial.js';
 import { createVidaService } from './vida/index.js';
@@ -253,6 +254,25 @@ export function createApp({
       collabRoutes.reviewSubmission,
       { auth: 'user', rate: 'collabReview' },
     ],
+
+    // Ethical Will por email (§19): o autor sela no dispositivo, o destinatário abre o link.
+    [
+      'POST',
+      '/api/v1/seals',
+      sealRoutes.criar,
+      { auth: 'user', rate: 'sealCreate', maxBodyBytes: 2 * 1024 * 1024 },
+    ],
+    ['GET', '/api/v1/seals', sealRoutes.listar, { auth: 'user' }],
+    [
+      'POST',
+      '/api/v1/seals/:id/welcome',
+      sealRoutes.reenviarBoasVindas,
+      { auth: 'user', rate: 'sealResend' },
+    ],
+    ['DELETE', '/api/v1/seals/:id', sealRoutes.retirar, { auth: 'user' }],
+    ['GET', '/api/v1/public/seals/:token', sealRoutes.publica, { rate: 'sealPublic' }],
+    ['POST', '/api/v1/public/seals/:token/opened', sealRoutes.marcarAberta, { rate: 'sealPublic' }],
+    ['POST', '/api/v1/admin/seals/deliver', sealRoutes.entregarAgora, { auth: 'admin' }],
   ];
 
   const routes = defs.map(([method, path, handler, opts]) => ({

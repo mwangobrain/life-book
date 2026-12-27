@@ -264,6 +264,32 @@ export function applySchema(db, { defaultPackages = true } = {}) {
       sent INTEGER NOT NULL DEFAULT 0
     );
 
+    -- Ethical Will entregue por email (§19): envelope cifrado e o estado dos dois emails.
+    CREATE TABLE IF NOT EXISTS seals (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      owner_email TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'ethical-will',
+      recipient TEXT NOT NULL,
+      recipient_email TEXT NOT NULL,
+      sealed_by TEXT NOT NULL DEFAULT '',
+      sealed_at TEXT NOT NULL,
+      open_date TEXT NOT NULL,
+      envelope TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      welcome_estado TEXT NOT NULL DEFAULT 'por_enviar'
+        CHECK (welcome_estado IN ('por_enviar', 'enviado')),
+      welcome_em TEXT NOT NULL DEFAULT '',
+      open_estado TEXT NOT NULL DEFAULT 'por_enviar'
+        CHECK (open_estado IN ('por_enviar', 'enviado')),
+      open_em TEXT NOT NULL DEFAULT '',
+      opened_em TEXT NOT NULL DEFAULT '',
+      revoked_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_seals_user ON seals(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_seals_vencidas ON seals(open_date, open_estado);
+
     CREATE TABLE IF NOT EXISTS admin_audit (
       id TEXT PRIMARY KEY,
       admin_user_id TEXT,

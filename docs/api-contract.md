@@ -1,6 +1,6 @@
 # O Livro Vivo v2 — Contrato da API (v1)
 
-> **Versão do contrato:** 1.9 (rev. 2026-12-26: §18 colaboração à distância — link público, memória escrita ou ditada, aprovação, agradecimento e convites) · **API version:** `v1` · **Data:** 2026-12-26
+> **Versão do contrato:** 2.0 (rev. 2026-12-27: §19 Ethical Will entregue por email — dois emails, link público de abertura e entrega na data) · **API version:** `v1` · **Data:** 2026-12-27
 > **Alterações 1.1 (ajustes de arquitetura):** licença passa a código assinado Ed25519 verificado offline com chave pública no cliente (§5); sync mantém blob opaco versionado com `409` e passa a documentar a fusão registo a registo e tombstones no payload cifrado (§4.6); origem `file://` sai do CORS (o portátil é executável Tauri; o build IIFE de ficheiro único não suporta sync) (§9).
 > **Implementação de referência:** `server/` (Node 20 + SQLite, zero ORM).
 > **Consumidores:** cliente web/desktop (`app/`), site público (`site/`), Livro Web público (browser), painel de administração (`app/` → `#admin`).
@@ -544,9 +544,7 @@ Resposta quando excedido: `429` com corpo de erro normal (`code: "rate_limited"`
 
 ## 11. Configuração do servidor (variáveis de ambiente)
 
-Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`.
-
----
+Ver `server/.env.example` e `server/README.md` — resumo: `PORT` (8787), `HOST` (0.0.0.0), `DB_PATH` (`./data/livro-vivo.sqlite`), `JWT_SECRET` (obrigatório, ≥ 32 chars), `ADMIN_EMAIL`/`ADMIN_PASSWORD` (bootstrap), `CORS_ORIGINS`, `MAX_BODY_BYTES`, `TRUST_PROXY`, `RATE_LIMIT_DISABLED` (só testes), `LICENSE_PRIVATE_KEY` ou `LICENSE_PRIVATE_KEY_PATH` (chave Ed25519; gerada automaticamente em `data/keys/` se ausente em desenvolvimento), `LICENSE_KEY_ID`. Vida Digital (§12–§13): `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `VIDA_TAVILY_TIMEOUT_MS`, `VIDA_GEMINI_TIMEOUT_MS`, `VIDA_MAX_FINDINGS`, `VIDA_EXTRACT_TIMEOUT_MS`, `VIDA_MAX_SOURCE_CHARS`, `VIDA_MAX_DOCUMENT_BYTES`, `VIDA_GEMINI_SOURCE_CHARS`. Livros (§14): `BOOK_GEMINI_TIMEOUT_MS` (45 000), `BOOK_MAX_MATERIAL_CHARS` (40 000), `BOOK_MAX_CHAPTER_WORDS` (2500). Camada comercial (§15): `PAYMENT_IBAN`/`PAYMENT_ENTITY`/`PAYMENT_HOLDER`/`PAYMENT_NOTE`, `REFERENCE_PREFIX`, `EVIDENCIAS_DIR`, `COMPROVATIVO_MAX_BYTES`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`/`SMTP_FROM_NAME`, `APP_PUBLIC_URL`. Voz para texto (§16): `TRANSCRIBE_GEMINI_TIMEOUT_MS`, `TRANSCRIBE_MAX_BYTES`, `TRANSCRIBE_MAX_CHARS` (usa as chaves do §12). Conversa segura (§17): `CONVERSA_GEMINI_TIMEOUT_MS` (usa as mesmas chaves). Colaboração à distância (§18): `COLLAB_LINK_DAYS`, `COLLAB_MAX_FILE_BYTES`. Ethical Will por email (§19): `SEALS_CHECK_MINUTES` (10).
 
 ---
 
@@ -1343,4 +1341,81 @@ Na página **Colaboração** da app: criar o link (etapa e pergunta opcionais), 
 
 ---
 
-*Este contrato (versão 1.9) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*
+## 19. Ethical Will entregue a quem não tem o sistema
+
+O autor sela a carta no dispositivo (o texto é cifrado com a palavra-passe, §2 do app) e escolhe **quem** a recebe, por **email**, e **quando** se abre. O servidor guarda o envelope cifrado e manda dois emails: no momento de selar, a explicação, a palavra-passe a guardar e a data; na data, o link de abertura. O destinatário não tem conta nem instala nada — abre o link no browser, escreve a palavra-passe e a carta é decifrada **no browser dele**.
+
+### 19.1 O autor entrega a carta
+
+`POST /api/v1/seals` (Bearer de utilizador):
+
+```json
+{ "kind": "ethical-will", "recipient": "Ana", "recipientEmail": "ana@exemplo.ao",
+  "openDate": "2027-04-03", "sealedAt": "2026-12-27T09:00:00.000Z", "sealedBy": "Miguel Diogo Evaristo",
+  "envelope": { "v": 1, "alg": "PBKDF2-SHA256/AES-256-GCM", "iterations": 600000,
+                "salt": "<base64>", "iv": "<base64>", "ct": "<base64>" },
+  "password": "frase de quatro palavras" }
+```
+
+- `kind`: `ethical-will`, `time-capsule` ou `memories`. `recipient` até 120 caracteres; `recipientEmail` válido; `openDate` em `YYYY-MM-DD`, hoje ou depois.
+- `envelope` é o mesmo formato do §2 do app: PBKDF2-SHA-256 (600 000 iterações) + AES-256-GCM, com o sal do domínio `livro-vivo/envelope/v1|` e o texto de integridade `["livro-vivo/seal/1", kind, recipient, openDate, sealedAt, sealedBy]`.
+- `password` (≥ 8 caracteres) **não é guardada**: serve só para o primeiro email. **O servidor nunca guarda o texto em claro.**
+- Resposta `201`:
+
+```json
+{ "seal": { "id": "sl_…", "recipient": "Ana", "recipientEmail": "ana@exemplo.ao", "openDate": "2027-04-03",
+            "welcome": "enviado", "open": "por_enviar", "openedAt": null, "revoked": false },
+  "link": "https://livro-vivo-app.onrender.com/envelope.html?t=…", "entrega": "enviado" }
+```
+
+`entrega` (e `seal.welcome`) é `por_enviar` quando o SMTP não está configurado ou o envio falhou: a carta fica guardada e o email pode ser reenviado.
+
+- `GET /api/v1/seals` — as cartas do autor, sem envelopes.
+- `POST /api/v1/seals/:id/welcome` — `{ "password": "…" }`: reenvia o primeiro email. O servidor **prova** a palavra-passe abrindo o envelope em memória (não a guarda, não guarda o texto); se não abrir, `422 validation_error`. Se a data já tiver chegado e o link ainda não seguiu, manda também o segundo email (`link: "enviado"`).
+- `DELETE /api/v1/seals/:id` — retira a carta: o link passa a responder `410` e o envelope é apagado (`204`).
+
+### 19.2 A entrega na data
+
+Ao arrancar e a cada `SEALS_CHECK_MINUTES` (10 por omissão), o servidor procura as cartas com `open_date <= hoje` e `open_estado = 'por_enviar'`, e manda o segundo email com o link. O envio é idempotente (`open_estado` passa a `enviado`). No plano gratuito o servidor adormece: a carta sai no arranque seguinte, no próprio dia.
+
+`POST /api/v1/admin/seals/deliver` (Bearer de administrador) corre a entrega a pedido e devolve `{ enviadas, porEnviar }`.
+
+### 19.3 A página pública
+
+`GET /api/v1/public/seals/:token` — sem sessão, em qualquer momento:
+
+```json
+{ "recipient": "Ana", "kind": "ethical-will", "sealedBy": "Miguel Diogo Evaristo",
+  "sealedAt": "…", "openDate": "2027-04-03", "ready": true, "opened": false,
+  "aad": "[\"livro-vivo/seal/1\",…]", "envelope": { "v": 1, … } }
+```
+
+Antes da data devolve `ready: false` e **não devolve `envelope` nem `aad`**: a data é uma fechadura do servidor, não uma frase no email. Depois da data devolve o envelope e o texto de integridade, e a cifra é aberta no browser de quem recebe — a palavra-passe nunca é enviada ao servidor.
+
+`POST /api/v1/public/seals/:token/opened` — sem sessão, `204`: regista a primeira abertura (o autor vê `openedAt`).
+
+A página é `app/envelope.html` (com `envelope.js` e `assets/css/carta.css`), servida no alojamento estático; lê o token de `?t=` e aceita `?api=`.
+
+### 19.4 Privacidade
+
+- O servidor guarda o **envelope cifrado** e os metadados (nome e email de quem recebe, data). Não guarda o texto, nem a palavra-passe, nem chaves derivadas.
+- O reenvio do primeiro email prova a palavra-passe decifrando o envelope em memória — é o único momento em que existe texto em claro, e só na memória do processo.
+- Retirar a carta apaga o envelope e corta o link.
+
+### 19.5 Erros
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `validation_error` | 422 | email inválido, data em falta ou passada, envelope incompleto, palavra-passe curta |
+| `validation_error` | 422 | palavra-passe que não abre o envelope (reenvio) |
+| `not_found` | 404 | carta ou token inexistente |
+| `gone` | 410 | carta retirada pelo autor |
+| `rate_limited` | 429 | limites do §8 (`sealCreate`, `sealResend`, `sealPublic`) |
+
+### 19.6 Cliente
+
+Na página **Ethical Will**: além de selar e abrir no dispositivo, o formulário tem «Email de quem recebe» — com email, a data de abertura passa a ser obrigatória e é o servidor que a cumpre. O cartão de cada carta mostra o estado da entrega, com «Entregar agora»/«Reenviar email» (pede a palavra-passe) e «Retirar entrega». Destruir a carta local retira também a cópia no servidor.
+
+---
+
+*Este contrato (versão 2.0) corresponde à implementação em `server/` (testes em `server/test/`). Alterações ao contrato devem atualizar este ficheiro e o servidor em conjunto.*

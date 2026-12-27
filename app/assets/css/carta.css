@@ -1,0 +1,178 @@
+/* Ethical Will público (§19): a carta de alguém, aberta no browser de quem a recebe. */
+:root {
+  --bg: #f7e7ce;
+  --surface: #ffffff;
+  --paper: #fdf8ee;
+  --ink: #2b2118;
+  --ink-muted: #5f4e3c;
+  --primary: #1e3a2e;
+  --accent: #c19a4b;
+  --border: #e5cfa8;
+  --danger: #8c2f1f;
+  --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 1.0625rem / 1.6 var(--serif);
+}
+
+.carta {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 5vw, 3rem) clamp(1rem, 4vw, 2rem) 4rem;
+}
+
+.marca {
+  margin: 0 0 1.5rem;
+  font: 600 0.75rem var(--sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--accent);
+  padding-bottom: 0.6rem;
+}
+
+.estado h1 {
+  margin: 0 0 0.5rem;
+  font-size: clamp(1.75rem, 1.3rem + 2.4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.estado p {
+  margin: 0 0 0.75rem;
+  color: var(--ink-muted);
+}
+
+.aviso {
+  margin: 1.5rem 0 0;
+  padding: 0.9rem 1rem;
+  border-left: 3px solid var(--accent);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.botao {
+  margin-top: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: var(--primary);
+  color: #fdf8ee;
+  font: 600 1rem var(--sans);
+  cursor: pointer;
+}
+
+.botao:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.botao.secundario {
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+}
+
+.formulario {
+  margin: 1.5rem 0 0;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-family: var(--sans);
+}
+
+.formulario label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.formulario input {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font: 1rem var(--sans);
+  color: var(--ink);
+  background: #fff;
+}
+
+.formulario .dica {
+  margin: 0.5rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.erro {
+  margin: 0.75rem 0 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+  font-family: var(--sans);
+}
+
+.carta-aberta {
+  margin: 1.75rem 0 0;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 2px rgba(43, 33, 24, 0.06);
+}
+
+.carta-aberta h2 {
+  margin: 0 0 1.25rem;
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.carta-aberta p {
+  margin: 0 0 1rem;
+  font-size: 1.125rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.carta-aberta p.assinatura {
+  margin: 2rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  font-family: var(--sans);
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  .estado,
+  .formulario,
+  .acoes {
+    display: none;
+  }
+
+  .carta-aberta {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+}
