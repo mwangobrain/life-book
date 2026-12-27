@@ -231,8 +231,9 @@ describe('Biblioteca: ecrã e assistente', () => {
     expect(capa.textContent).toContain('Para os netos');
     expect(capa.textContent).toContain('Memórias para os netos');
     expect(capa.textContent).toContain('Ana Silva');
-    // A cor da capa vem da categoria, por variável CSS.
-    expect(capa.style.getPropertyValue('--capa-alto')).toBe('#1d3a5c');
+    // A cor da capa vem da categoria por `data-cat` (o CSS guarda a paleta) — a app
+    // não pode usar estilos em linha por causa da política de segurança.
+    expect(capa.getAttribute('data-cat')).toBe('memorias-netos');
 
     // A capa abre o livro, como o botão «Abrir».
     capa.click();

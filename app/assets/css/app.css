@@ -1395,7 +1395,73 @@ dialog > div:not(.actions) {
   background: transparent;
 }
 
-/* A capa: cor da categoria, coleção em cima, título no meio, autor em baixo */
+/* A capa: cor da categoria, coleção em cima, título no meio, autor em baixo.
+   As cores vivem aqui (e não em estilos em linha) porque a política de segurança da
+   aplicação não deixa escrever `style` no HTML. */
+.capa {
+  --capa-alto: #3a3f44;
+  --capa-baixo: #212528;
+}
+
+.capa[data-cat='memorias-netos'] {
+  --capa-alto: #1d3a5c;
+  --capa-baixo: #0f2237;
+}
+
+.capa[data-cat='vida-profissional'] {
+  --capa-alto: #2f3437;
+  --capa-baixo: #191d1f;
+}
+
+.capa[data-cat='diario-privado'] {
+  --capa-alto: #54283f;
+  --capa-baixo: #33172a;
+}
+
+.capa[data-cat='vida-familiar'] {
+  --capa-alto: #9c4429;
+  --capa-baixo: #6d2c18;
+}
+
+.capa[data-cat='cartas-futuro'] {
+  --capa-alto: #3a3568;
+  --capa-baixo: #221d45;
+}
+
+.capa[data-cat='raizes-terra'] {
+  --capa-alto: #4c5a2c;
+  --capa-baixo: #2e3818;
+}
+
+.capa[data-cat='valores-ensinamentos'] {
+  --capa-alto: #1e3a2e;
+  --capa-baixo: #102018;
+}
+
+.capa[data-cat='cronologia-comentada'] {
+  --capa-alto: #6b2b2b;
+  --capa-baixo: #451717;
+}
+
+.capa[data-cat='retratos-pessoas'] {
+  --capa-alto: #8a6f2c;
+  --capa-baixo: #5f4a18;
+}
+
+.capa[data-cat='ficcao-inspirada'] {
+  --capa-alto: #1f4f4a;
+  --capa-baixo: #10302c;
+}
+
+.capa[data-cat='viagens-lugares'] {
+  --capa-alto: #a9661f;
+  --capa-baixo: #754311;
+}
+
+.capa[data-cat='album-ilustrado'] {
+  --capa-alto: #70395a;
+  --capa-baixo: #4a2139;
+}
 .capa {
   position: relative;
   display: grid;

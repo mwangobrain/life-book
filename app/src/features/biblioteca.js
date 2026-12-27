@@ -813,14 +813,13 @@ export function render(ctx) {
 
   /** A categoria em capa genérica: sem título de livro, é a promessa do que se pode escrever. */
   function capaCategoria(categoria) {
-    const [alto, baixo] = capaDe(categoria.id);
     const abrir = () => detalheDaCategoria(categoria);
     return h(
       'li.categoria.estante-livro',
       {},
       h(
         'div.capa.capa--categoria',
-        { style: { '--capa-alto': alto, '--capa-baixo': baixo } },
+        { 'data-cat': categoria.id },
         h('button.capa__alvo', {
           type: 'button',
           // O alvo cobre a capa: um clique abre o detalhe; o rato em cima mostra a sinopse.
@@ -902,38 +901,19 @@ export function render(ctx) {
   }
 
   /**
-   * A estante: cada livro é uma capa, como numa livraria. A cor vem da categoria e o
-   * resto é tipografia — o título manda, a coleção e o autor assinam em baixo. Sem
-   * imagens: uma capa que não depende de ficheiros e aparece igual em qualquer sítio.
+   * A estante: cada livro é uma capa, como numa livraria. A cor vem da categoria
+   * (`data-cat`, porque a política de segurança da app não deixa estilos em linha) e o
+   * resto é tipografia — o título manda, a coleção e o autor assinam em baixo.
    */
-  const CAPAS = {
-    'memorias-netos': ['#1d3a5c', '#0f2237'],
-    'vida-profissional': ['#2f3437', '#191d1f'],
-    'diario-privado': ['#54283f', '#33172a'],
-    'vida-familiar': ['#9c4429', '#6d2c18'],
-    'cartas-futuro': ['#3a3568', '#221d45'],
-    'raizes-terra': ['#4c5a2c', '#2e3818'],
-    'valores-ensinamentos': ['#1e3a2e', '#102018'],
-    'cronologia-comentada': ['#6b2b2b', '#451717'],
-    'retratos-pessoas': ['#8a6f2c', '#5f4a18'],
-    'ficcao-inspirada': ['#1f4f4a', '#10302c'],
-    'viagens-lugares': ['#a9661f', '#754311'],
-    'album-ilustrado': ['#70395a', '#4a2139'],
-  };
-
-  const capaDe = (categoria) => CAPAS[categoria] || ['#3a3f44', '#212528'];
-
   const NOME_DO_ESTADO = (estado) => ESTADOS_LIVRO[estado] || estado;
 
   /** A capa em si: cor da categoria, coleção, título, autor e o estado como fita. */
   function capaDoLivro(book, { abrir }) {
-    const [alto, baixo] = capaDe(book.categoria);
     return h(
       'button.capa',
       {
         type: 'button',
-        // As cores vão por variáveis CSS: o h() escreve-as com setProperty.
-        style: { '--capa-alto': alto, '--capa-baixo': baixo },
+        'data-cat': book.categoria,
         onclick: abrir,
         'aria-label': `Abrir o livro “${book.titulo}”`,
         'data-estado': book.estado,
