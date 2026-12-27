@@ -479,6 +479,18 @@ await step('sair volta a pedir a palavra-passe', async () => {
   await sees(page, 'Sair');
 });
 
+await step('noutra janela e depois de recarregar não volta a pedir a palavra-passe', async () => {
+  const outra = await openPage(ctxA);
+  await outra.goto(base);
+  // Entra direto no livro, na rota onde ficou; só a palavra-passe não volta a ser pedida.
+  await sees(outra, 'Sair');
+  assert.ok(!(await outra.$eval('body', (b) => b.innerText)).includes('Bem-vindo de volta'));
+  await outra.close();
+  await page.reload();
+  await sees(page, 'Sair');
+  assert.ok(!(await page.$eval('body', (b) => b.innerText)).includes('Bem-vindo de volta'));
+});
+
 const ctxB = await browser.createBrowserContext();
 const other = await openPage(ctxB);
 async function connect(p, create) {
