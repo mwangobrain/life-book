@@ -15,8 +15,18 @@ Desktop.ini
 *.log
 *.bak
 
-# Dependências / build (caso sejam adicionados no futuro)
+# Dependências / build
 node_modules/
 dist/
 build/
 .cache/
+
+# Segredos e dados locais — nunca no repositório
+.env
+*.sqlite
+*.pem
+server/data/
+desktop/src-tauri/target/
+desktop/dist/
+desktop/dist-portable/
+desktop/dist-single/
