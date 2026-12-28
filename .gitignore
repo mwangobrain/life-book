@@ -1,9 +1,22 @@
+# Sistema operativo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editores e IDEs
+.vscode/
+.idea/
+*.swp
+*~
+
+# Ficheiros temporários
+*.tmp
+*.temp
+*.log
+*.bak
+
+# Dependências / build (caso sejam adicionados no futuro)
 node_modules/
-server/data/
-desktop/src-tauri/target/
-desktop/dist/
-desktop/dist-portable/
-desktop/dist-single/
-.env
-*.sqlite
-*.pem
+dist/
+build/
+.cache/
